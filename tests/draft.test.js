@@ -17,7 +17,8 @@ import {
   removeRow,
   restoreDraft,
   serializeDraft,
-  useRowOnce,
+  markRowOnce,
+  answerFromText,
 } from "../lib/draft.js";
 import catalogRows from "./fixtures/catalog.json";
 
@@ -201,9 +202,9 @@ describe("row helpers", () => {
     });
   });
 
-  test("useRowOnce marks custom row with null item_id and removeRow drops by key", () => {
+  test("markRowOnce marks custom row with null item_id and removeRow drops by key", () => {
     const [noneRow] = addLineRow(index, [], "10 special ribbon", "k1");
-    const once = useRowOnce(noneRow, "Special Ribbon");
+    const once = markRowOnce(noneRow, "Special Ribbon");
     expect(once).toEqual({
       key: "k1",
       heard: "10 special ribbon",
@@ -427,4 +428,14 @@ describe("summary, payload, conflict, and error helpers", () => {
     expect(hasDraftConflict(copyDraft, { fromBill: null, initialCustomerId: 3 })).toBeNull();
     expect(hasDraftConflict(copyDraft, { fromBill: null, initialCustomerId: 9 })).toBe("customer");
   });
+});
+
+test("a lone 1, 2 or 3 answers the open question, but a line starting with a number never does", () => {
+  const row = { status: "ask", choices: [{ id: 11 }, { id: 12 }] };
+  expect(answerFromText(row, "2")).toEqual({ id: 12 });
+  expect(answerFromText(row, " 1 ")).toEqual({ id: 11 });
+  expect(answerFromText(row, "3")).toBeNull();
+  expect(answerFromText(row, "100 natraj pencil")).toBeNull();
+  expect(answerFromText(row, "1 natraj pencil")).toBeNull();
+  expect(answerFromText(null, "1")).toBeNull();
 });

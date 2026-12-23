@@ -8,6 +8,7 @@ import { buildIndex, findCandidates } from "../lib/catalog.js";
 import {
   DRAFT_KEY,
   addLineRow,
+  answerFromText,
   buildBillPayload,
   computeBillSummary,
   createDraft,
@@ -21,14 +22,11 @@ import {
   removeRow,
   restoreDraft,
   serializeDraft,
-  useRowOnce,
+  markRowOnce,
 } from "../lib/draft.js";
+import { formatMoney } from "./format.js";
 import styles from "./BillForm.module.css";
 
-const money = (value) => {
-  const digits = Number.isInteger(value) ? 0 : 2;
-  return `₹${value.toLocaleString("en-IN", { minimumFractionDigits: digits, maximumFractionDigits: 2 })}`;
-};
 const normText = (value) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const digitsOnly = (value) => String(value ?? "").replace(/\D+/g, "");
 
@@ -107,7 +105,7 @@ function RowPicker({
   onCancel,
 }) {
   const [query, setQuery] = useState("");
-  const [activeIdx, setActiveIdx] = useState(0);
+  const [activeIdx, setActiveIdx] = useState(-1);
   const [showAddForm, setShowAddForm] = useState(false);
   const [itemName, setItemName] = useState(row.name || row.heard || "");
   const [itemCategory, setItemCategory] = useState(categories[0] || "Uncategorized");
@@ -125,12 +123,7 @@ function RowPicker({
   const matches = useMemo(() => {
     const q = normText(query);
     if (!q) {
-      const seedQuery = String(row.name || row.heard || "").trim();
-      if (seedQuery) {
-        const found = findCandidates(index, seedQuery).candidates.map((c) => c.item);
-        if (found.length) return found;
-      }
-      return allItems.slice(0, 20);
+      return findCandidates(index, row.name || row.heard || "").candidates.map((c) => c.item);
     }
     const terms = q.split(" ");
     const direct = [];
@@ -145,8 +138,9 @@ function RowPicker({
     return findCandidates(index, query).candidates.map((c) => c.item);
   }, [query, allItems, index, row.name, row.heard]);
 
+  // With nothing typed, Enter must not pick an item by accident.
   useEffect(() => {
-    setActiveIdx(0);
+    setActiveIdx(query.trim() ? 0 : -1);
   }, [query]);
 
   async function handleAddItemSubmit(e) {
@@ -185,7 +179,7 @@ function RowPicker({
       if (matches.length) setActiveIdx((prev) => (prev + 1) % matches.length);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      if (matches.length) setActiveIdx((prev) => (prev - 1 + matches.length) % matches.length);
+      if (matches.length) setActiveIdx((prev) => (prev <= 0 ? matches.length : prev) - 1);
     } else if (e.key === "Enter") {
       e.preventDefault();
       const picked = matches[activeIdx];
@@ -212,7 +206,7 @@ function RowPicker({
           />
         </label>
         {matches.length > 0 ? (
-          <ul className={styles.pickerResults} role="listbox" aria-label={`Matching items for line ${rowIndex + 1}`}>
+          <ul className={styles.pickerResults} aria-label={`Matching items for line ${rowIndex + 1}`}>
             {matches.map((item, i) => (
               <li key={item.id}>
                 <button
@@ -222,14 +216,14 @@ function RowPicker({
                 >
                   <span>{item.name}</span>
                   <span className={styles.choiceMeta}>
-                    {item.unit} · {Number(item.sell_price) > 0 ? money(Number(item.sell_price)) : "no rate"}
+                    {item.unit} · {Number(item.sell_price) > 0 ? formatMoney(Number(item.sell_price)) : "no rate"}
                   </span>
                 </button>
               </li>
             ))}
           </ul>
         ) : (
-          <p className={styles.optionEmpty}>No matching items.</p>
+          <p className={styles.optionEmpty}>{query.trim() ? "No matching items." : "Nothing similar found. Search, or add it below."}</p>
         )}
       </div>
 
@@ -510,7 +504,7 @@ const BillRow = memo(function BillRow({
 
         <div className={styles.amount}>
           <span className={styles.amountLabel}>Amount</span>
-          <span>{amount !== null ? money(amount) : "—"}</span>
+          <span>{amount !== null ? formatMoney(amount) : "—"}</span>
         </div>
 
         <button
@@ -532,7 +526,7 @@ const BillRow = memo(function BillRow({
           <div className={styles.askHead}>
             <span>Did you mean</span>
             {isShortcutTarget && (
-              <span className={styles.askHint}>Press 1–{row.choices.length} while the line box is empty</span>
+              <span className={styles.askHint}>Type 1–{row.choices.length} below and press Enter</span>
             )}
           </div>
           <div className={styles.choices}>
@@ -546,7 +540,7 @@ const BillRow = memo(function BillRow({
                 {isShortcutTarget && <span className={styles.keyCap} aria-hidden="true">{idx + 1}</span>}
                 <span>{choice.name}</span>
                 <span className={styles.choiceMeta}>
-                  {choice.unit} · {Number(choice.sell_price) > 0 ? money(Number(choice.sell_price)) : "no rate"}
+                  {choice.unit} · {Number(choice.sell_price) > 0 ? formatMoney(Number(choice.sell_price)) : "no rate"}
                 </span>
               </button>
             ))}
@@ -875,7 +869,7 @@ export default function BillForm({
       if (added.unit_price == null) bits.push("rate needed");
       announce(`Added: ${bits.join(", ")}.`);
     } else if (added.status === "ask") {
-      announce(`Added: ${added.name || added.heard}. Needs an answer, ${added.choices.length} choices. Press 1 to ${added.choices.length} to pick.`);
+      announce(`Added: ${added.name || added.heard}. Needs an answer, ${added.choices.length} choices. Type 1 to ${added.choices.length} and press Enter to pick.`);
     } else {
       announce(`Added: ${added.name || added.heard}. No match found.`);
     }
@@ -942,7 +936,7 @@ export default function BillForm({
   const handleUseOnce = useCallback((key, name) => {
     setDraft((prev) => ({
       ...prev,
-      rows: prev.rows.map((r) => (r.key === key ? useRowOnce(r, name) : r)),
+      rows: prev.rows.map((r) => (r.key === key ? markRowOnce(r, name) : r)),
     }));
     setPickerState((prev) => (prev.key === key ? { key: null, autoFocus: false } : prev));
     setSaveError("");
@@ -959,31 +953,18 @@ export default function BillForm({
     announce("Removed line.");
   }, [announce]);
 
+  function submitLine() {
+    const answer = answerFromText(activeAskRow, lineText);
+    if (answer) handlePickItem(activeAskRow.key, answer);
+    else addLine(lineText);
+    setLineText("");
+    lineInputRef.current?.focus();
+  }
+
   function handleLineKeyDown(e) {
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === "Enter") {
-      e.preventDefault();
-      if (!lineText.trim()) return;
-      addLine(lineText);
-      setLineText("");
-      lineInputRef.current?.focus();
-      return;
-    }
-    if (
-      lineText === ""
-      && activeAskRow
-      && !e.ctrlKey
-      && !e.metaKey
-      && !e.altKey
-      && !e.shiftKey
-      && (e.key === "1" || e.key === "2" || e.key === "3")
-    ) {
-      const choice = activeAskRow.choices[Number(e.key) - 1];
-      if (choice) {
-        e.preventDefault();
-        handlePickItem(activeAskRow.key, choice);
-      }
-    }
+    if (e.nativeEvent.isComposing || e.key !== "Enter") return;
+    e.preventDefault();
+    submitLine();
   }
 
   function handleStartOver() {
@@ -1384,15 +1365,7 @@ export default function BillForm({
           <button
             type="button"
             className="btn"
-            onClick={() => {
-              if (!lineText.trim()) {
-                lineInputRef.current?.focus();
-                return;
-              }
-              addLine(lineText);
-              setLineText("");
-              lineInputRef.current?.focus();
-            }}
+            onClick={submitLine}
           >
             Add
           </button>
@@ -1410,7 +1383,7 @@ export default function BillForm({
         <div className={styles.summaryRow}>
           <div className={styles.summaryStats}>
             <span className={styles.totalLabel}>Total</span>
-            <span className={styles.totalValue}>{money(summary.total)}</span>
+            <span className={styles.totalValue}>{formatMoney(summary.total)}</span>
             <span className={`${styles.counts} ${(summary.unresolvedCount > 0 || summary.incompleteCount > 0) ? styles.countsWarn : ""}`}>
               {countParts.join(" · ")}
             </span>
