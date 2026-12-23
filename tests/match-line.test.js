@@ -121,6 +121,23 @@ describe("matchLine", () => {
     expect(choices.slice(0, 2).map((c) => c.name).sort()).toEqual(["Doms Neon Hex Dust Ferr Eraser (5)", "Doms Recit 5 Eraser"]);
   });
 
+  test("a shortened name that fits two items is asked about", () => {
+    const { status, choices } = draftLine(index, "10 doms e racer");
+    expect(status).toBe("ask");
+    expect(choices.map((c) => c.name)).toEqual(expect.arrayContaining(["DOMS E RACER ERASER", "DOMS E RACER MINI"]));
+  });
+
+  test("a one-word line suggests items that really carry that word", () => {
+    const expected = {
+      "2 darjan pencil": /pencil|pecil/i, "२ दर्जन पेंसिल": /pencil|pecil/i, "5 pen": /\b(ball)?pen\b/i, "5 पेन": /\b(ball)?pen\b/i,
+      "10 register": /\breg/i, "10 रजिस्टर": /\breg/i, "10 कॉपी": /cop(y|ies)|note ?book/i, "10 glue": /glue|gloo/i, "10 eraser": /eras/i, "10 रबर": /eras/i, "10 कागज": /paper/i,
+    };
+    for (const [phrase, word] of Object.entries(expected)) {
+      const { status, choices } = draftLine(index, phrase);
+      expect([phrase, status, choices.length, choices.filter((c) => !word.test(c.name)).map((c) => c.name)]).toEqual([phrase, "ask", 3, []]);
+    }
+  });
+
   test("a name the shop confirmed before is not asked about again", () => {
     const phrase = "100 doms triangle eraser";
     expect(draftLine(index, phrase).status).toBe("ask");
