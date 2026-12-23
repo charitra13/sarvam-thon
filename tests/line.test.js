@@ -257,4 +257,48 @@ describe("parseLine", () => {
       rate: 2.23,
     });
   });
+
+  const read = (text) => { const { raw, ...rest } = parseLine(text); return rest; };
+
+  test("a number next to a quantity stays with the item or the price", () => {
+    const row = { qty: 100, unit: null, printed_price: null, rate: null };
+    expect(read("sau 621 natraj pencil")).toEqual({ ...row, name: "621 natraj pencil" });
+    expect(read("sau 8628 Sketch Book 50/-")).toEqual({ ...row, name: "8628 Sketch Book", printed_price: 50 });
+    expect(read("do sau 045 reynolds pen")).toEqual({ ...row, qty: 200, name: "045 reynolds pen" });
+    expect(read("sau 5 wala doms eraser")).toEqual({ ...row, name: "doms eraser", printed_price: 5 });
+    expect(read("sau paanch wala doms eraser")).toEqual({ ...row, name: "doms eraser", printed_price: 5 });
+    expect(read("सौ 5 वाला डोम्स रबर")).toEqual({ ...row, name: "डोम्स रबर", printed_price: 5 });
+    expect(read("ek hazaar do sau paanch wala doms eraser")).toEqual({ ...row, qty: 1200, name: "doms eraser", printed_price: 5 });
+    expect(read("sau paanch rupaye doms eraser")).toEqual({ ...row, name: "doms eraser", rate: 5 });
+    expect(read("sau 50 paise doms eraser")).toEqual({ ...row, name: "doms eraser", rate: 0.5 });
+    // With its own quantity elsewhere, "sau paanch wala" really is the 105 one.
+    expect(read("sau paanch wala register 10 pcs")).toEqual({ ...row, qty: 10, unit: "pcs", name: "register", printed_price: 105 });
+  });
+
+  test("asks when a quantity could be read two ways", () => {
+    expect(read("sau 25 natraj pencil")).toMatchObject({ qty: null, name: "sau 25 natraj pencil" });
+    expect(read("100 sau doms eraser")).toMatchObject({ qty: null, name: "100 sau doms eraser" });
+    expect(read("2 sau doms eraser")).toMatchObject({ qty: 200, name: "doms eraser" });
+  });
+
+  test("words that only look like a quantity stay in the item name", () => {
+    expect(read("045 reynolds pen")).toMatchObject({ qty: null, name: "045 reynolds pen" });
+    expect(read("Lac Stick (Chapda) 200gm")).toMatchObject({ qty: null, name: "Lac Stick (Chapda) 200gm" });
+    expect(read("half imperial paper")).toMatchObject({ qty: null, name: "half imperial paper" });
+  });
+
+  test("rs works before or after the rate, with or without paise", () => {
+    expect(read("100 doms pen 2 rs 50 paise")).toMatchObject({ qty: 100, name: "doms pen", rate: 2.5 });
+    expect(read("100 doms pen two rs fifty paise")).toMatchObject({ qty: 100, name: "doms pen", rate: 2.5 });
+    expect(read("doms pen 5 rs 100 pcs")).toMatchObject({ qty: 100, unit: "pcs", name: "doms pen", rate: 5 });
+    expect(read("100 doms pen rs 5")).toMatchObject({ qty: 100, name: "doms pen", rate: 5 });
+    expect(read("100 rs 5 doms pen")).toMatchObject({ rate: null, name: "rs 5 doms pen" });
+  });
+
+  test("a figure no bill could hold is asked for, not rounded", () => {
+    expect(read("10 pen rate 1.005")).toMatchObject({ qty: 10, rate: null });
+    expect(read("10 pen rate 4.35")).toMatchObject({ qty: 10, rate: 4.35 });
+    expect(read("100 doms pen rate 10000000000").rate).toBeNull();
+    expect(read("999999999999999999999 doms eraser").qty).toBeNull();
+  });
 });
