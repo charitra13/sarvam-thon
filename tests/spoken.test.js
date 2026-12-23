@@ -24,6 +24,31 @@ describe("a rate said with its currency sign", () => {
   });
 });
 
+// The speech service writes "teen rupaye" as "₹तीन".
+describe("a currency sign before a number word", () => {
+  test.each([
+    ["दस नटराज पेंसिल रेट ₹दो", 10, "नटराज पेंसिल", null, 2],
+    ["दस नटराज पेंसिल रेट ₹चालीस।", 10, "नटराज पेंसिल", null, 40],
+    ["दस नटराज पेंसिल ₹चालीस", 10, "नटराज पेंसिल", null, 40],
+    ["दस नटराज पेंसिल रेट ₹एक सौ बीस", 10, "नटराज पेंसिल", null, 120],
+    ["दस नटराज पेंसिल रेट ₹ढाई", 10, "नटराज पेंसिल", null, 2.5],
+    ["दस नटराज पेंसिल रेट ₹दो पचास पैसे", 10, "नटराज पेंसिल", null, 2.5],
+    ["दस नटराज पेंसिल ₹दो रुपये पचास पैसे", 10, "नटराज पेंसिल", null, 2.5],
+    ["10 natraj pencil rate ₹2 50 paise", 10, "natraj pencil", null, 2.5],
+    ["दो सौ ₹पाँच वाला रबर", 200, "रबर", 5, null],
+    ["दस पेंसिल ₹5 वाला", 10, "पेंसिल", 5, null],
+  ])("%s", (text, qty, name, printed_price, rate) => {
+    expect(parseLine(text)).toMatchObject({ qty, name, printed_price, rate });
+  });
+});
+
+describe("a rate of only paise", () => {
+  test.each(["das natraj pencil rate pachaas paise", "दस नटराज पेंसिल रेट पचास पैसे", "10 natraj pencil rate 50 paise", "दस नटराज पेंसिल रेट ₹पचास पैसे"])("%s", (text) => {
+    expect(parseLine(text)).toMatchObject({ qty: 10, rate: 0.5 });
+    expect(parseLine(text).name).toMatch(/^(natraj pencil|नटराज पेंसिल)$/);
+  });
+});
+
 describe("a quantity said twice", () => {
   test.each(["sau do sau rubber", "सौ दो सौ रबर", "do sau teen sau rubber", "sau hazaar rubber"])("%s has no clear quantity", (text) => {
     expect(parseLine(text).qty).toBeNull();
@@ -97,6 +122,10 @@ describe("commands", () => {
     ["Rate 2.50.", { type: "rate", unit_price: 2.5 }],
     ["rate do rupaye pachaas paise", { type: "rate", unit_price: 2.5 }],
     ["रेट ₹40", { type: "rate", unit_price: 40 }],
+    ["रेट ₹तीन।", { type: "rate", unit_price: 3 }],
+    ["रेट ₹दो", { type: "rate", unit_price: 2 }],
+    ["रेट ₹एक सौ बीस", { type: "rate", unit_price: 120 }],
+    ["रेट ₹दो पचास पैसे।", { type: "rate", unit_price: 2.5 }],
     ["Party Verma Book Depot", { type: "customer", name: "Verma Book Depot" }],
     ["पार्टी वर्मा बुक डिपो", { type: "customer", name: "वर्मा बुक डिपो" }],
     ["Achha, customer: Verma & Sons.", { type: "customer", name: "Verma & Sons" }],
