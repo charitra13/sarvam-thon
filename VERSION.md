@@ -1,5 +1,17 @@
 # Version history
 
+## 2.0.0
+
+- Turn the hackathon demo into a plain billing app: items, customers and bills. Remove slip scanning,
+  voice calls, dispatch, stock and the payment ledger. Existing tables and columns stay in the
+  database, unused.
+- Add typed bill entry. A line such as "sau rubber doms paanch wala" becomes quantity, item, printed
+  price and rate; uncertain items are asked about, never guessed.
+- Add bill search by number, customer, item, amount and date. Every bill can now be reached; before,
+  only the shop's latest 500 were listed, even on a customer's own page.
+- Add bill cancelling, corrected copies and a print view. Saving the same bill twice stores it once.
+- Require a shop password. `SHOP_PASSWORD` must be set before anyone can sign in.
+
 ## 1.0.1
 
 - Keep unnumbered product rows in partially parsed slips and retain incomplete rows with rate cells.
