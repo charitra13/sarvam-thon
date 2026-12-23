@@ -91,8 +91,8 @@ const BillRow = memo(function BillRow({
       <div className={cn(rowGrid, "grid grid-cols-[1fr_1fr_1.35fr] items-start @2xl/bill:min-h-10")}>
         <div className="leading-8 text-muted-foreground tabular-nums @max-2xl/bill:hidden">{rowIndex + 1}</div>
 
-        <div className="min-w-0 @max-2xl/bill:col-span-3">
-          <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 leading-5 @max-2xl/bill:pr-9">
+        <div className="min-w-0 @max-2xl/bill:col-span-3 @max-2xl/bill:pr-11">
+          <div className="flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1 leading-5">
             <span className="font-medium wrap-anywhere">
               <span className="font-normal text-muted-foreground tabular-nums @2xl/bill:hidden">{rowIndex + 1}. </span>
               {lineTitle}
@@ -201,7 +201,8 @@ const BillRow = memo(function BillRow({
         <Button
           variant="ghost"
           size="icon"
-          className="text-muted-foreground @max-2xl/bill:absolute @max-2xl/bill:top-0.5 @max-2xl/bill:right-1.5 @2xl/bill:size-8"
+          // Touch browsers snap a tap to a button up to 16px away, so on a narrow screen it keeps that far from the amount.
+          className="text-muted-foreground @max-2xl/bill:absolute @max-2xl/bill:top-1 @max-2xl/bill:right-0 @max-2xl/bill:h-12 @max-2xl/bill:w-11 @2xl/bill:size-8"
           aria-label={`Remove line ${rowIndex + 1}: ${lineTitle}`}
           onClick={() => onRemove(row.key)}
         >
