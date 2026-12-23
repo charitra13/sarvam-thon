@@ -1,25 +1,40 @@
 import Link from "next/link";
 import { searchBills } from "../../lib/data.js";
-import styles from "../../components/pages.module.css";
+import BillFilters from "../../components/BillFilters.js";
+import BillTable from "../../components/BillTable.js";
+import { parseBillSearchParams } from "../../components/format.js";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Bills · Munshi" };
 
-const money = (value) => `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-const date = (value) => new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+export default async function BillsPage({ searchParams }) {
+  const filters = parseBillSearchParams(await searchParams);
+  const { bills, count, page, pages } = await searchBills({
+    q: filters.q,
+    from: filters.from,
+    to: filters.to,
+    page: filters.page,
+  });
 
-export default async function BillsPage() {
-  const { bills: invoices } = await searchBills();
   return (
     <>
-      <header className="page-head"><h1>Bills</h1></header>
-      <section className={`sheet ${styles.registerSheet}`} aria-label="Bills">
-        <div className={styles.scroll} role="region" aria-label="Bill list" tabIndex={0}>
-          <table className={`ledger ${styles.table}`}>
-            <thead><tr><th scope="col">Bill no.</th><th scope="col">Date</th><th scope="col">Customer</th><th scope="col" className="num">Amount</th></tr></thead>
-            <tbody>{invoices.map((invoice) => <tr key={invoice.id}><td><Link className={styles.billLink} href={`/invoices/${invoice.id}`}>{invoice.invoice_no || `Bill ${invoice.id}`}</Link></td><td className={styles.subtle}>{date(invoice.invoice_date)}</td><td><Link href={`/customers/${invoice.customer_id}`}>{invoice.customer}</Link></td><td className="num">{money(invoice.total)}</td></tr>)}</tbody>
-          </table>
-        </div>
-      </section>
+      <header className="page-head">
+        <h1>Bills</h1>
+        <Link href="/invoices/new" className="btn btn--red">New bill</Link>
+      </header>
+      <BillFilters basePath="/" filters={filters} />
+      <BillTable
+        bills={bills}
+        count={count}
+        page={page}
+        pages={pages}
+        basePath="/"
+        filters={filters}
+        showCustomer
+        emptyTitle="No bills yet"
+        emptyActionHref="/invoices/new"
+        ariaLabel="Bills"
+      />
     </>
   );
 }
