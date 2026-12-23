@@ -12,3 +12,13 @@ describe("a rate said with its currency sign", () => {
     expect(parseLine(text)).toMatchObject({ qty, name, rate });
   });
 });
+
+describe("a quantity said twice", () => {
+  test.each(["sau do sau rubber", "सौ दो सौ रबर", "do sau teen sau rubber", "sau hazaar rubber"])("%s has no clear quantity", (text) => {
+    expect(parseLine(text).qty).toBeNull();
+  });
+  test("bigger parts first is still one number", () => {
+    expect(parseLine("do lakh pachaas hazaar teen sau rubber").qty).toBe(250300);
+    expect(parseLine("एक हजार दो सौ पचास रबर").qty).toBe(1250);
+  });
+});
