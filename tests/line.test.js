@@ -299,6 +299,17 @@ describe("parseLine", () => {
     expect(read("100 rs 5 doms pen")).toMatchObject({ rate: null, name: "rs 5 doms pen" });
   });
 
+  test("a comma is only trusted between thousands", () => {
+    for (const [text, qty] of [["1,250 pen", 1250], ["12,50,000 pen", 1250000], ["1,25,000 pen", 125000], ["125,000 pen", 125000], ["1,250,000 pen", 1250000], ["1,250x pen", 1250], ["1,250pcs pen", 1250]]) {
+      expect([text, read(text).qty, read(text).name]).toEqual([text, qty, "pen"]);
+    }
+    for (const text of ["1,5 pen", "2,50 pen", "12,5,000 pen", "1,2500 pen", "1250,000 pen", "1,5x pen", "1,5pcs pen", "0,125 pen"]) expect([text, read(text).qty]).toEqual([text, null]);
+    for (const [text, rate] of [["10 pen rate 1,250", 1250], ["10 pen rate 1,25,000.50", 125000.5], ["10 pen ₹1,250", 1250], ["10 pen @1,250.75", 1250.75], ["10 pen 1,250rs", 1250]]) {
+      expect([text, read(text)]).toEqual([text, { qty: 10, unit: null, name: "pen", printed_price: null, rate }]);
+    }
+    for (const text of ["10 pen rate 2,50", "10 pen ₹2,50", "10 pen @2,50", "10 pen rs.2,50", "10 pen 2,50 rupaye", "10 pen 2,50rs", "10 pen rate 1,5"]) expect([text, read(text).qty, read(text).rate]).toEqual([text, 10, null]);
+  });
+
   test("a figure no bill could hold is asked for, not rounded", () => {
     expect(read("10 pen rate 1.005")).toMatchObject({ qty: 10, rate: null });
     expect(read("10 pen rate 4.35")).toMatchObject({ qty: 10, rate: 4.35 });

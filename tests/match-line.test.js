@@ -315,6 +315,23 @@ describe("draftLine and chooseItem", () => {
     expect(chooseItem(row, zeroItem)).toMatchObject({ item_id: 1454, unit_price: null, rate_from: null });
   });
 
+  test("a rate that was said but can't be used stays empty, also after an item is picked", () => {
+    for (const phrase of [
+      "10 natraj 621 pencil rate ₹0", "10 natraj 621 pencil rate ₹2.555", "10 natraj 621 pencil ₹2.555", "दस नटराज 621 पेंसिल रेट ₹शून्य",
+      "10 natraj 621 pencil रेट 2,50", "10 natraj 621 pencil ₹2,50", "10 natraj 621 pencil @2,50", "10 natraj 621 pencil Rs.2,50", "10 natraj 621 pencil 2,50 rupaye",
+      "10 natraj 621 pencil 2,50 ke hisaab se", "10 natraj 621 pencil rate2.50", "10 natraj 621 pencil rate 40/-", "10 natraj 621 pencil rate",
+      "दस नटराज 621 पेंसिल शून्य रुपये", "das natraj 621 pencil do rupaye pachyass paise", "10 natraj 621 pencil rate 100000000",
+    ]) {
+      const row = draftLine(index, phrase);
+      expect([phrase, row.qty, row.unit_price, row.rate_from]).toEqual([phrase, 10, null, null]);
+      const picked = chooseItem(row, items.find((item) => item.id === 1896));
+      expect([phrase, picked.item_id, picked.unit_price, picked.rate_from]).toEqual([phrase, 1896, null, null]);
+    }
+    // A price on the packet says nothing about the rate.
+    expect(chooseItem(draftLine(index, "10 natraj 621 pencil paanch rupaye wali"), items.find((item) => item.id === 1896)).unit_price).toBe(2.76);
+    expect(chooseItem(draftLine(index, "दस नटराज 621 पेंसिल ₹पाँच वाली"), items.find((item) => item.id === 1896)).unit_price).toBe(2.76);
+  });
+
   test("a unit the person changed survives picking another item", () => {
     const row = editRowUnit(draftLine(index, "10 pcs natraj 621 pencil"), "box");
     const picked = chooseItem(row, items.find((item) => item.id === 1439));
