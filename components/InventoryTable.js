@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { updateItemAction } from "../app/actions.js";
 import { Money } from "./Figures.js";
 import AddItemForm from "./AddItemForm.js";
@@ -25,6 +25,14 @@ function ItemRow({ item, isPhone }) {
   const [saved, setSaved] = useState(false);
   const inFlight = useRef(false);
   const formId = useId();
+  const editButton = useRef(null);
+  const wasEditing = useRef(false);
+
+  // The button is gone while its row is being edited, so focus goes back to it by hand.
+  useEffect(() => {
+    if (wasEditing.current && !editing) editButton.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
 
   function startEdit() {
     setDraft({ name: item.name, unit: item.unit, sell_price: String(item.sell_price) });
@@ -76,7 +84,7 @@ function ItemRow({ item, isPhone }) {
       {...props}
     />
   );
-  const nameInput = (className) => input("name", "Item name for", { maxLength: 200, className });
+  const nameInput = (className) => input("name", "Item name for", { maxLength: 200, className, autoFocus: true });
   const unitInput = (className) => input("unit", "Unit for", { maxLength: 30, className });
   const rateInput = (className) => input("sell_price", "Rate in rupees for", { type: "number", min: "0", step: "0.01", inputMode: "decimal", className });
   const buttons = (
@@ -108,7 +116,7 @@ function ItemRow({ item, isPhone }) {
         ) : (
           <div className="-my-1.5 flex items-center justify-end gap-2 max-md:-my-2.5">
             {saved && <span className="text-muted-foreground" aria-live="polite">Saved</span>}
-            <Button variant="ghost" size="sm" className="-mr-2.5" onClick={startEdit} aria-label={`Edit ${item.name}`}>Edit</Button>
+            <Button ref={editButton} variant="ghost" size="sm" className="-mr-2.5" onClick={startEdit} aria-label={`Edit ${item.name}`}>Edit</Button>
           </div>
         )}
         {isPhone && (

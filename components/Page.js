@@ -34,7 +34,7 @@ export default function Page({ title, parent, description, actions, aside, table
         </div>
       </header>
       <div className={cn(
-        "@container/main mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-4 p-4 pb-10 md:p-6 md:pb-12 print:block print:max-w-none print:p-0",
+        "@container/main mx-auto flex w-full max-w-[100rem] flex-1 flex-col gap-4 p-4 pb-10 md:p-6 md:pb-12 short:gap-3 short:pt-4 print:block print:max-w-none print:p-0",
         // Rows stay easy to follow across a wide monitor.
         table && "max-w-[85.5rem]",
         className,

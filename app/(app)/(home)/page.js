@@ -20,7 +20,7 @@ const PERIODS = [["7d", "7 days"], ["30d", "30 days"], ["12m", "12 months"]];
 
 function Figure({ label, children, note, className }) {
   return (
-    <div className={cn("grid grid-cols-[1fr_auto] items-center gap-x-4 px-5 py-4 @3xl/main:block @3xl/main:pr-3", className)}>
+    <div className={cn("grid grid-cols-[1fr_auto] items-center gap-x-4 px-5 py-4 short:py-3 @3xl/main:block @3xl/main:pr-3", className)}>
       <h2 className="text-muted-foreground">{label}</h2>
       <p className="row-span-2 text-xl leading-tight font-medium tracking-tight tabular-nums @3xl/main:my-1.5 @3xl/main:text-2xl">{children}</p>
       <p className="mt-0.5 text-xs">{note}</p>
@@ -94,8 +94,8 @@ export default async function DashboardPage({ searchParams }) {
         </Card>
       ) : (
         <>
-          <section aria-label="Chosen period" className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 pt-3">
+          <section aria-label="Chosen period" className="flex flex-col gap-4 short:gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 pt-3 short:pt-0">
               <p className="text-muted-foreground">
                 <span className="font-medium text-foreground">{formatDays(period.from, period.to)}</span> compared with {formatDays(period.last.from, period.last.to)}
               </p>
@@ -118,7 +118,7 @@ export default async function DashboardPage({ searchParams }) {
 
           <div className="grid grid-cols-12 gap-4 *:col-span-12">
             <Card className="gap-0 py-0 @7xl/main:col-span-8">
-              <CardHeader className="flex items-center justify-between px-5 py-3.5">
+              <CardHeader className="flex items-center justify-between px-5 py-3.5 short:py-2">
                 <CardTitle>Recent bills</CardTitle>
                 <Link href="/invoices" className={buttonVariants({ variant: "outline", size: "sm" })}>All bills</Link>
               </CardHeader>

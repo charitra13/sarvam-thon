@@ -89,6 +89,7 @@ export default function CommandPalette({ children }) {
         onOpenChangeComplete={(shown) => {
           if (shown) return;
           setQuery("");
+          setActive("");
           setError("");
         }}
         title="Search"

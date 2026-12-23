@@ -73,6 +73,7 @@ export default function PeriodChart({ period }) {
     const watch = new ResizeObserver(() => {
       setScrolls(el.scrollWidth > el.clientWidth);
       el.scrollLeft = el.scrollWidth;
+      setChosen(null); // the day spelled out above must be one of the bars in view
     });
     watch.observe(el);
     return () => watch.disconnect();
@@ -81,11 +82,11 @@ export default function PeriodChart({ period }) {
   return (
     <Card className="relative gap-0 py-0">
       <svg className="absolute size-0" aria-hidden="true"><defs><Hatch id={hatch} colour="var(--chart-before)" /></defs></svg>
-      <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4 p-5 pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4 p-5 pb-4 short:pt-4 short:pb-2">
         <div>
           <h2 className="font-medium">Billed amount</h2>
-          <p className={cn("mt-2 leading-none font-medium tracking-tight tabular-nums @3xl/main:text-5xl", formatMoney(period.total).length > 15 ? "text-2xl" : "text-4xl")}><Money value={period.total} /></p>
-          <p className="mt-3">
+          <p className={cn("mt-2 leading-none font-medium tracking-tight tabular-nums @3xl/main:text-5xl short:text-4xl", formatMoney(period.total).length > 15 ? "text-2xl" : "text-4xl")}><Money value={period.total} /></p>
+          <p className="mt-3 short:mt-2">
             <Change now={period.total} before={last.total}>vs {formatMoney(last.total)} in {formatDays(last.from, last.to)}</Change>
           </p>
         </div>
@@ -125,8 +126,8 @@ export default function PeriodChart({ period }) {
               </div>
             ))}
           </div>
-          <div ref={plot} className="overflow-x-auto px-5 pb-4" {...(scrolls && { role: "region", "aria-label": "Chart, scroll for earlier days", tabIndex: 0 })}>
-            <ChartContainer className="h-64 @3xl/main:h-72 @max-2xl/main:[&_.recharts-tooltip-wrapper]:hidden" style={{ minWidth: points.length * 26 + 50 }} aria-hidden="true">
+          <div ref={plot} className="overflow-x-auto px-5 pb-4 short:pb-2" {...(scrolls && { role: "region", "aria-label": "Chart, scroll for earlier days", tabIndex: 0 })}>
+            <ChartContainer className="h-64 @3xl/main:h-72 short:h-52 @max-2xl/main:[&_.recharts-tooltip-wrapper]:hidden" style={{ minWidth: points.length * 26 + 50 }} aria-hidden="true">
               <BarChart data={points} accessibilityLayer={false} margin={{ top: 8, right: 0, bottom: 0, left: 10 }} barGap={points.length < 15 ? 4 : 2} barCategoryGap="14%" maxBarSize={22} onClick={choose} onMouseMove={choose}>
                 <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="4 4" />
                 <XAxis dataKey="from" tickFormatter={tick} tickLine={false} axisLine={{ stroke: "var(--border)" }} tick={{ fill: "var(--muted-foreground)" }} tickMargin={10} minTickGap={18} interval="equidistantPreserveStart" />

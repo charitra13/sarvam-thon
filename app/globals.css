@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:is(.dark *));
+/* A laptop window: tighter, so the day's bills show without scrolling. */
+@custom-variant short (@media (min-width: 48rem) and (max-height: 800px));
 
 @custom-variant data-active {
   &:where([data-active]:not([data-active="false"])) {

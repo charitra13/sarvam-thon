@@ -3,7 +3,8 @@ import { formatChange, formatMoney } from "./format.js";
 import { cn } from "@/lib/utils";
 
 export const countBills = (n, cancelled = 0) => (
-  `${n.toLocaleString("en-IN")} ${n === 1 ? "bill" : "bills"}${cancelled ? `, ${cancelled.toLocaleString("en-IN")} cancelled` : ""}`
+  // "3 bills, 2 cancelled" would leave it open whether the 2 are among the 3.
+  cancelled ? `${n.toLocaleString("en-IN")} saved, ${cancelled.toLocaleString("en-IN")} cancelled` : `${n.toLocaleString("en-IN")} ${n === 1 ? "bill" : "bills"}`
 );
 
 // In a column of amounts, `align` keeps room for paise so the decimal points line up.
