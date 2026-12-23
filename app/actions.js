@@ -1,12 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { signedIn } from "../lib/auth.js";
 import { validateBill } from "../lib/bill.js";
 import * as data from "../lib/data.js";
 
-// Logs the real error server-side and hands the UI a friendly message.
+// Checks the login (an action can be called from any page, even the public one), logs the real
+// error server-side and hands the UI a friendly message.
 async function attempt(message, fn) {
   try {
+    if (!(await signedIn())) return { error: "You are signed out. Sign in again in another tab, then retry." };
     return await fn();
   } catch (error) {
     console.error(message, error);
@@ -18,9 +21,9 @@ export async function saveBillAction(payload) {
   return attempt("Could not save the bill.", async () => {
     const { bill, error } = validateBill(payload);
     if (error) return { error };
-    const { id } = await data.createBill(bill);
+    const saved = await data.createBill(bill);
     revalidatePath("/", "layout");
-    return { id };
+    return saved;
   });
 }
 
