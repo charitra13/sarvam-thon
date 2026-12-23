@@ -148,7 +148,8 @@ if (!testUrl) {
         id: first.id,
         invoice_no: "B-200",
         invoice_date: "2026-03-10",
-        total: 1030.99,
+        round_off: 0.01,
+        total: 1031,
         cancelled_at: null,
         customer_id: oldCustomer.id,
         customer: "Legacy Depot",
@@ -176,6 +177,27 @@ if (!testUrl) {
         { ...bill, lines: [{ ...line, qty: 500 }] }, { ...bill, lines: [{ ...line, unit_price: 11 }] }, { ...bill, lines: [line, line] },
       ]) expect(await data.createBill(other)).toEqual({ id, already_saved: true, changed: true });
       expect((await data.getBill(id)).total).toBe(10);
+    });
+
+    test("keeps extra charges and the round-off apart from the items, and a repeated save compares the charges", async () => {
+      const bill = {
+        save_key: "88888888-8888-4888-8888-888888888881", customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10",
+        lines: [{ item_id: null, name: "Copy", qty: 1, unit: "pc", unit_price: 6902.5, heard: null }],
+        charges: [{ name: "Packing", amount: 80 }],
+      };
+      const { id } = await data.createBill(bill);
+      expect(await data.getBill(id)).toMatchObject({ charges: [{ name: "Packing", amount: 80 }], round_off: -0.5, total: 6982, lines: [{ line_total: 6902.5 }] });
+      // A real list in the database, not a piece of text that looks like one.
+      expect((await admin`select jsonb_typeof(charges) as type from invoices where id = ${id}`)[0].type).toBe("array");
+
+      expect(await data.createBill({ ...bill, charges: [{ amount: "80.00", name: " Packing " }] })).toEqual({ id, already_saved: true, changed: false });
+      for (const charges of [[], [{ name: "Packing", amount: 81 }], [{ name: "Auto", amount: 80 }], [...bill.charges, { name: "Auto", amount: 30 }]]) {
+        expect(await data.createBill({ ...bill, charges })).toEqual({ id, already_saved: true, changed: true });
+      }
+    });
+
+    test("a bill saved before charges existed keeps its own total and shows neither", async () => {
+      expect(await data.getBill(oldInvoice.id)).toMatchObject({ charges: [], round_off: 0, total: 50 });
     });
 
     test("a retry does not leave a gap in the bill numbers", async () => {
@@ -281,6 +303,9 @@ if (!testUrl) {
           { item_id: null, name: "Gel Pen 500", qty: 1, unit: "pc", unit_price: 1250, heard: "rabarXoneYtwo" },
         ],
       });
+
+      // Bills from before 2.1.0 can have paise in the total.
+      await admin`update invoices set total = 1250.50 where id = ${b1}`;
 
       expect((await data.searchBills({ q: String(b1) })).bills.map((b) => b.id)).toContain(b1);
       expect((await data.searchBills({ q: "SH-500" })).bills.map((b) => b.id)).toEqual([b2]);
