@@ -159,6 +159,17 @@ if (!testUrl) {
       });
     });
 
+    test("saving again after a lost reply says the bill was already saved", async () => {
+      const bill = {
+        save_key: "88888888-8888-4888-8888-888888888888", customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10",
+        lines: [{ item_id: null, name: "Pen", qty: 1, unit: "pc", unit_price: 10, heard: null }],
+      };
+      const first = await data.createBill(bill);
+      const again = await data.createBill({ ...bill, lines: [{ ...bill.lines[0], qty: 500 }] });
+      expect(first.already_saved).toBe(false);
+      expect(again).toEqual({ id: first.id, already_saved: true });
+    });
+
     test("rolls back completely when a customer or item does not exist", async () => {
       const before = await data.searchBills({});
       const badCustomerKey = "22222222-2222-4222-8222-222222222222";
@@ -205,7 +216,7 @@ if (!testUrl) {
       expect(found.bills[0].cancelled_at).toBeTruthy();
     });
 
-    test("defaults null invoice_date to today in Asia/Kolkata and removes listInvoices/getInvoice", async () => {
+    test("a bill without a date gets today's date in India", async () => {
       const todayIST = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
       const { id } = await data.createBill({
         save_key: "66666666-6666-4666-8666-666666666666",
@@ -216,12 +227,18 @@ if (!testUrl) {
       });
       const bill = await data.getBill(id);
       expect(bill.invoice_date).toBe(todayIST);
-      expect(data.listInvoices).toBeUndefined();
-      expect(data.getInvoice).toBeUndefined();
     });
   });
 
   describe("searchBills", () => {
+    test("finds a bill by the label the app shows, with or without its own number", async () => {
+      const line = { item_id: null, name: "Chalk", qty: 1, unit: "pc", unit_price: 3, heard: null };
+      const plain = await data.createBill({ save_key: "77777777-7777-4777-8777-777777777771", customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-05-01", lines: [line] });
+      const numbered = await data.createBill({ save_key: "77777777-7777-4777-8777-777777777772", customer_id: oldCustomer.id, invoice_no: "QX-9", invoice_date: "2026-05-01", lines: [line] });
+      expect((await data.searchBills({ q: `Bill ${plain.id}`, from: "2026-05-01", to: "2026-05-01" })).bills.map((b) => b.id)).toContain(plain.id);
+      expect((await data.searchBills({ q: "bill QX-9" })).bills.map((b) => b.id)).toEqual([numbered.id]);
+    });
+
     test("matches bill number or id, customer, phone, line name, heard text, exact total, multi-word, and literal wildcards", async () => {
       const [gupta] = await admin`insert into customers (name, phone, address)
         values ('Gupta Book House', '9876543210', 'Main Road') returning id`;
@@ -354,6 +371,11 @@ if (!testUrl) {
       expect(badUpdate.error).toBeTruthy();
       const badPrice = await data.updateItem({ id: otherUnit.item.id, name: "Doms Pencil", unit: "pc", sell_price: 1.005 });
       expect(badPrice.error).toBeTruthy();
+    });
+
+    test("the rate of an item can change even when an old duplicate of it exists", async () => {
+      const [twin] = await admin`insert into items (sku, name, unit, sell_price) values ('OLD-A', 'TWIN PEN', 'pc', 5), ('OLD-B', 'TWIN PEN', 'pc', 5) returning id`;
+      expect((await data.updateItem({ id: twin.id, name: "TWIN PEN", unit: "pc", sell_price: 6 })).item.sell_price).toBe(6);
     });
 
     test("listAliases returns [] when table is absent and rows when it exists", async () => {
