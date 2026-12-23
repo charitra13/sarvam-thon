@@ -279,6 +279,10 @@ describe("parseLine", () => {
     expect(read("sau 25 natraj pencil")).toMatchObject({ qty: null, name: "sau 25 natraj pencil" });
     expect(read("100 sau doms eraser")).toMatchObject({ qty: null, name: "100 sau doms eraser" });
     expect(read("2 sau doms eraser")).toMatchObject({ qty: 200, name: "doms eraser" });
+    expect(read("sau Four Flap File Delux")).toMatchObject({ qty: null, name: "sau Four Flap File Delux" });
+    expect(read("100 Lac Stick")).toMatchObject({ qty: null, name: "100 Lac Stick" });
+    expect(read("2 lakh doms eraser")).toMatchObject({ qty: 200000, name: "doms eraser" });
+    expect(read("one hundred four doms eraser")).toMatchObject({ qty: 104, name: "doms eraser" });
   });
 
   test("words that only look like a quantity stay in the item name", () => {
