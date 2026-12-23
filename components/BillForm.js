@@ -279,7 +279,7 @@ export default function BillForm({
   const answerable = question?.choices.length && pickerState.key !== questionKey ? question : null;
   const answerableIdx = draft.rows.indexOf(answerable);
 
-  const summary = useMemo(() => computeBillSummary(draft.rows), [draft.rows]);
+  const summary = useMemo(() => computeBillSummary(draft.rows, draft.charges), [draft.rows, draft.charges]);
 
   // After an answer the next question can be anywhere on a long bill.
   useEffect(() => {
@@ -655,7 +655,6 @@ export default function BillForm({
     : undefined;
   const conflictCustomer = initialCustomerId != null ? customersById.get(initialCustomerId) : null;
   const canStartOver = ready && !isDraftEmpty(draft);
-  const unfinished = summary.unresolvedCount > 0 || summary.incompleteCount > 0;
 
   const banner = "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand/40 bg-brand/6 px-5 py-3.5";
   const alertBox = "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/50 bg-destructive/8 px-3 py-2 font-medium text-destructive";
@@ -975,8 +974,8 @@ export default function BillForm({
 
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-            <span className="text-muted-foreground max-md:text-xs">{unfinished ? "Subtotal" : "Total"}</span>
-            <span className="text-2xl leading-tight font-medium tracking-tight whitespace-nowrap tabular-nums"><Money value={summary.total} /></span>
+            <span className="text-muted-foreground max-md:text-xs">Subtotal</span>
+            <span className="text-2xl leading-tight font-medium tracking-tight whitespace-nowrap tabular-nums"><Money value={summary.subtotal} /></span>
             <span className="text-muted-foreground max-md:text-xs">
               {summary.lineCount} {summary.lineCount === 1 ? "line" : "lines"}
               {summary.unresolvedCount > 0 && (

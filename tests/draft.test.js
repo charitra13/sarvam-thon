@@ -257,6 +257,34 @@ describe("serializeDraft and restoreDraft", () => {
     expect(restored).toEqual(draft);
   });
 
+  test("extra charges survive a reload exactly as typed, and are part of what is saved", () => {
+    const opts = { itemsById, index, customersById, defaultDate: "2026-12-23", makeKey: () => "new-key" };
+    const draft = {
+      save_key: "33333333-3333-4333-8333-333333333333", customer_id: 3, invoice_no: "", invoice_date: "2026-12-22", from_bill: null, rows: [],
+      charges: [{ key: "c1", name: "Packing", amount: "80.5" }, { key: "c2", name: "Au", amount: null }],
+    };
+    expect(restoreDraft(serializeDraft(draft), opts)).toEqual(draft);
+    expect(buildBillPayload(draft).charges).toEqual([{ name: "Packing", amount: "80.5" }, { name: "Au", amount: null }]);
+    // Typing a charge first is already an unfinished bill.
+    expect(isDraftEmpty({ customer_id: null, invoice_no: "", from_bill: null, rows: [], charges: draft.charges })).toBe(false);
+    expect(isDraftEmpty({ customer_id: null, invoice_no: "", from_bill: null, rows: [], charges: [] })).toBe(true);
+  });
+
+  test("a bill left open before charges existed still opens, and a damaged charge never loses the bill", () => {
+    const opts = { itemsById, index, customersById, defaultDate: "2026-12-23", makeKey: () => "new-key" };
+    const old = { version: 1, save_key: "33333333-3333-4333-8333-333333333333", customer_id: 3, invoice_no: "", invoice_date: "2026-12-22", from_bill: null,
+      rows: [{ key: "r1", heard: "2 custom ribbon", qty: 2, unit: "roll", item_id: null, name: "Custom Ribbon", unit_price: 20, rate_from: "said", status: "once", unit_edited: false, choice_ids: [] }] };
+    const restored = restoreDraft(JSON.stringify(old), opts);
+    expect(restored.rows).toHaveLength(1);
+    expect(restored.charges ?? []).toEqual([]);
+    expect(buildBillPayload(restored).charges ?? []).toEqual([]);
+
+    expect(restoreDraft(JSON.stringify({ ...old, charges: "Packing 80" }), opts)).toMatchObject({ rows: [{ key: "r1" }] });
+    expect(restoreDraft(JSON.stringify({ ...old, charges: [null, { name: 5, amount: {} }, { name: "Packing", amount: 80 }] }), opts).charges).toEqual([
+      { key: "new-key", name: "", amount: null }, { key: "new-key", name: "Packing", amount: 80 },
+    ]);
+  });
+
   test("rejects damaged, outdated, or wrong-shape drafts", () => {
     const opts = {
       itemsById,
@@ -387,10 +415,16 @@ describe("summary, payload, conflict, and error helpers", () => {
       { key: "6", status: "once", name: "  ", qty: 2, unit_price: 10 },
     ];
     expect(computeBillSummary(rows)).toEqual({
-      total: 70.3,
+      subtotal: 70.3,
+      charges: 0,
+      round_off: -0.3,
+      total: 70,
       lineCount: 6,
       unresolvedCount: 2,
       incompleteCount: 2,
+    });
+    expect(computeBillSummary(rows, [{ key: "c1", name: "Packing", amount: "80.25" }, { key: "c2", name: "Auto", amount: null }])).toMatchObject({
+      subtotal: 70.3, charges: 80.25, round_off: 0.45, total: 151,
     });
   });
 
@@ -430,6 +464,16 @@ describe("summary, payload, conflict, and error helpers", () => {
     expect(hasDraftConflict(copyDraft, { fromBill: null, initialCustomerId: 3 })).toBeNull();
     expect(hasDraftConflict(copyDraft, { fromBill: null, initialCustomerId: 9 })).toBe("customer");
   });
+});
+
+test("a corrected copy keeps the old bill's extra charges", () => {
+  const cancelled = {
+    id: 7, invoice_no: null, cancelled_at: "2026-12-23T00:00:00Z", customer_id: 1, invoice_date: "2026-12-20", lines: [],
+    charges: [{ name: "Packing", amount: 80 }, { name: "Auto", amount: 30.5 }], round_off: 0.5, total: 111,
+  };
+  let seq = 0;
+  const draft = createDraft({ defaultDate: "2026-12-23", saveKey: "550e8400-e29b-41d4-a716-446655440000", fromBill: normalizeFromBill(cancelled), makeKey: () => `row-${++seq}` });
+  expect(draft.charges).toEqual([{ key: "row-1", name: "Packing", amount: 80 }, { key: "row-2", name: "Auto", amount: 30.5 }]);
 });
 
 test("a corrected copy names the old bill by its number, or its id when it has none", () => {
