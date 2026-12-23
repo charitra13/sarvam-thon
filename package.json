@@ -7,8 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "test": "bun test",
-    "start": "next start",
-    "first-call": "bun run first-call.js"
+    "start": "next start"
   },
   "dependencies": {
     "@neon/config": "^1.10.0",
@@ -16,7 +15,6 @@
     "next": "16",
     "postgres": "^4.0.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "sarvamai": "^1.1.14"
+    "react-dom": "^19.3.1"
   }
 }
