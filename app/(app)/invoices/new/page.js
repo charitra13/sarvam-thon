@@ -37,7 +37,7 @@ export default async function NewBillPage({ searchParams }) {
   const fromBill = normalizeFromBill(rawFromBill);
 
   return (
-    <Page title="New bill" description="Type each line the way you would say it, then press Enter." className="max-w-6xl">
+    <Page title="New bill" description="Speak each line, or type it the way you would say it." className="max-w-6xl pb-0 md:pb-0">
       <BillForm
         items={items}
         categories={categories}
