@@ -496,6 +496,20 @@ if (!testUrl) {
       expect(choices.map((c) => c.id)).toEqual([cubo.id, recit.id]);
     });
 
+    test("a pick is not remembered for words that carry another item's number", async () => {
+      const picture = (await data.addItem({ name: "NATRAJ PICTURE PENCIL", category: "Pencils", unit: "pc", sell_price: 1.77 })).item;
+      const coded = (await data.addItem({ name: "Natraj Pencil 621", category: "Pencils", unit: "pc", sell_price: 2.76 })).item;
+      const before = await data.listAliases();
+      const line = (item, heard) => ({ item_id: item.id, name: item.name, qty: 10, unit: "pc", unit_price: 2, heard, picked: true });
+      const save = (n, lines) => data.createBill({
+        save_key: `bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb1${n}`, customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10", lines,
+      });
+      await save(1, [line(picture, "10 natraj 621 pencil"), line(picture, "सौ नटराज 621 पेंसिल")]);
+      expect(await data.listAliases()).toEqual(before);
+      await save(2, [line(coded, "10 natraj 621 pencil"), line(picture, "10 natraj 777 pencil")]);
+      expect((await data.listAliases()).slice(before.length).map(({ item_id }) => item_id).toSorted()).toEqual([picture.id, coded.id]);
+    });
+
     test("words too general to mean one item are not remembered", async () => {
       const before = await data.listAliases();
       const line = (heard) => ({ item_id: oldItem.id, name: "PEN", qty: 1, unit: "pc", unit_price: 6, heard, picked: true });

@@ -199,6 +199,21 @@ describe("matchLine", () => {
     expect(exact.choices.slice(0, 2).map((c) => c.id).sort()).toEqual([1750, 1796]);
   });
 
+  test("a remembered choice never beats a number that is in another item's name", () => {
+    const learned = (...ids) => buildIndex(items, ids.map((item_id) => ({ alias: aliasKey("natraj 621 pencil"), item_id })));
+    const picture = 1897;
+    for (const phrase of ["10 natraj 621 pencil", "सौ नटराज 621 पेंसिल"]) {
+      const { status, choices } = draftLine(learned(picture), phrase);
+      expect([phrase, status]).toEqual([phrase, "ask"]);
+      expect(choices.slice(0, 2).map((c) => c.id)).toEqual([picture, 1896]);
+      // Picking the 621 once settles it, whatever was picked before.
+      expect(draftLine(learned(picture, 1896), phrase)).toMatchObject({ status: "sure", item_id: 1896 });
+    }
+    // No item has this number, so it is only the shop's own way of saying it.
+    const own = buildIndex(items, [{ alias: aliasKey("natraj 777 pencil"), item_id: picture }]);
+    expect(draftLine(own, "10 natraj 777 pencil")).toMatchObject({ status: "sure", item_id: picture });
+  });
+
   test("a remembered choice gives way when another brand or kind of product was said", () => {
     for (const [name, item_id] of [["rubber Doms 5/-", 1413], ["rubber Doms 5/-", 1750]]) {
       const row = draftLine(buildIndex(items, [{ alias: aliasKey(name), item_id }]), "sau rubber Doms paanch wala");
