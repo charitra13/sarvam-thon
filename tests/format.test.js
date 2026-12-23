@@ -145,7 +145,7 @@ describe("exact item filters in the address", () => {
 });
 
 test("customers with the same name are told apart by phone and address", () => {
-  expect(customerDetail({ name: "Gupta Book Depot", phone: "98100 1", address: "Sadar Bazar" })).toBe("98100 1 · Sadar Bazar");
+  expect(customerDetail({ name: "Gupta Book Depot", phone: "98100 1", address: "Sadar Bazar" })).toBe("98100\u00a01 · Sadar Bazar"); // the number never breaks over two lines
   expect(customerDetail({ name: "Gupta Book Depot", phone: null, address: "Sadar Bazar" })).toBe("Sadar Bazar");
   expect(customerDetail({ name: "Gupta Book Depot", phone: null, address: null })).toBe("");
 });

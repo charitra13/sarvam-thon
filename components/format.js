@@ -79,8 +79,8 @@ export function billLabel(bill) {
   return number || `Bill ${bill.id}`;
 }
 
-// What tells two customers with the same name apart.
-export const customerDetail = ({ phone, address }) => [phone, address].filter(Boolean).join(" · ");
+// What tells two customers with the same name apart. A phone number stays on one line.
+export const customerDetail = ({ phone, address }) => [phone?.replaceAll(" ", "\u00a0"), address].filter(Boolean).join(" · ");
 
 // "1–23 Dec 2026", or just "Dec 2026" for a whole month.
 export function formatDays(from, to) {
