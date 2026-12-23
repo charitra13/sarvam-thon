@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createVoiceQueue } from "../lib/voice-queue.js";
-import { OFF, PAD_MS, micStatus, nextTick, step } from "../lib/voice-state.js";
+import { OFF, PAD_MS, micGesture, micStatus, nextTick, step } from "../lib/voice-state.js";
 
 const SEND_TIMEOUT_MS = 30_000;
 // When someone taps or lets go, their last word is still on its way through the microphone.
@@ -64,6 +64,7 @@ function createVoice({ onHeard, isDisabled, onView }) {
     const writing = mic === "stopping" || (mic === "off" && clips.some((clip) => clip.status === "sending"));
     onView({
       status: writing ? "writing" : mic,
+      gesture: micGesture(state),
       stopReason: mic === "off" ? state.reason : null,
       settled: mic === "off" && queue.settled(),
       clips,
@@ -233,7 +234,7 @@ function createVoice({ onHeard, isDisabled, onView }) {
 // Several can arrive before the next render, so it must read the bill from a ref, not from props or state.
 export function useVoice({ onHeard, disabled = false }) {
   const latest = useRef(null);
-  const [view, setView] = useState({ status: "off", stopReason: null, settled: true, clips: [] });
+  const [view, setView] = useState({ status: "off", gesture: null, stopReason: null, settled: true, clips: [] });
   const [voice] = useState(() => createVoice({
     onHeard: (clip) => latest.current.onHeard(clip),
     isDisabled: () => latest.current.disabled,

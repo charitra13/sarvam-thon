@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { OFF, micStatus, nextTick, step } from "../lib/voice-state.js";
+import { OFF, micGesture, micStatus, nextTick, step } from "../lib/voice-state.js";
 
 // Plays events from the microphone being off, and gives back where that leads and what was asked of it.
 function play(...events) {
@@ -234,4 +234,14 @@ describe("what the button says", () => {
     expect(says(...TAP_ON)).toBe("listening");
     expect(says(...TAP_ON, ["press", 5000])).toBe("stopping");
   });
+});
+
+test("the screen can tell a hold from continuous listening", () => {
+  const by = (...events) => micGesture(play(...events).state);
+  expect(by(...TAP_ON.slice(0, 3))).toBe("tap");
+  expect(by(...TAP_ON)).toBe("tap");
+  expect(by(...HOLD_ON)).toBe("hold");
+  // Too early to say, or off.
+  expect(by(["press", 0], ["opened", 100])).toBeNull();
+  expect(by(...HOLD_ON, ["release", 2000], ["finished", 2040])).toBeNull();
 });
