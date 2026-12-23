@@ -68,6 +68,13 @@ describe("a hold", () => {
   });
 });
 
+describe("a hold that caught nothing", () => {
+  test("asks to hold again, but a spoken finish or a hidden tab keeps its own reason", () => {
+    expect(play(...HOLD_ON, ["release", 310], ["finished", 320, { empty: true }]).state).toEqual({ phase: "off", reason: "hold_again" });
+    expect(play(...HOLD_ON, ["stop", 310, { reason: "hidden" }], ["finished", 320, { empty: true }]).state).toEqual({ phase: "off", reason: "hidden" });
+  });
+});
+
 describe("the first permission prompt", () => {
   test("starts listening after a tap", () => {
     expect(play(["press", 0], ["release", 90], ["opened", 4000, { asked: true }])).toMatchObject({
