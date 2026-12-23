@@ -115,6 +115,39 @@ describe("asks instead of picking", () => {
   });
 });
 
+describe("a name misheard by one sound is offered, never filled in", () => {
+  const list = ["Gupta Stationers", "Verma Book Depot", "Sharma Book Depot", "Jain Stationers", "Mittal Traders", "Goyal Brothers", "Ram Kirana Store", "P.K. Traders"]
+    .map((name, i) => ({ id: i + 1, name }));
+  test.each([
+    ["गुत्ता स्टेशनर्स", "Gupta Stationers"], ["Gutta Stationers", "Gupta Stationers"], ["गुत्ता", "Gupta Stationers"],
+    ["कुप्ता स्टेशनर्स", "Gupta Stationers"], ["गुफ्ता स्टेशनर्स", "Gupta Stationers"],
+    ["बर्मा बुक डिपो", "Verma Book Depot"], ["Barma Book Depot", "Verma Book Depot"], ["बर्मा", "Verma Book Depot"],
+    ["वर्मा बुथ डिपो", "Verma Book Depot"],
+    ["वल्मा बुक डिपो", "Verma Book Depot"],
+    ["जेन स्टेशनर्स", "Jain Stationers"], ["जन स्टेशनर्स", "Jain Stationers"], ["Jen Stationers", "Jain Stationers"],
+    ["मिट्टल बुक डिपो", "Mittal Traders"], ["मितर ट्रेडर्स", "Mittal Traders"],
+    ["कोयल ब्रदर्स", "Goyal Brothers"], ["Koyal Brothers", "Goyal Brothers"], ["गोयर ब्रदर्स", "Goyal Brothers"],
+    ["बी के ट्रेडर्स", "P.K. Traders"],
+  ])("%s", (said, name) => {
+    expect(pick(said, list)).toEqual([name]);
+  });
+
+  test("a doubled letter is spelling, not a different sound", () => {
+    for (const said of ["मितल ट्रेडर्स", "Mital Traders", "मित्तल ट्रेडर्स"]) expect(pick(said, list)).toBe("Mittal Traders");
+  });
+
+  test("asks when the misheard form is a customer too", () => {
+    const both = [...list, { id: 20, name: "Koyal Brothers" }, { id: 21, name: "B.K. Traders" }];
+    for (const said of ["Goyal Brothers", "कोयल ब्रदर्स"]) expect(pick(said, both).toSorted()).toEqual(["Goyal Brothers", "Koyal Brothers"]);
+    expect(pick("पी के ट्रेडर्स", both).toSorted()).toEqual(["B.K. Traders", "P.K. Traders"]);
+  });
+
+  test("two short names that only rhyme are not offered", () => {
+    expect(pick("Sam Kitab Ghar", list)).toEqual([]);
+    expect(pick("Dev Sports", list)).toEqual([]);
+  });
+});
+
 describe("nothing close", () => {
   test.each(["Dholakia Sports", "ढोलकिया स्पोर्ट्स", "Book Depot", "बुक डिपो", "General Store", "Shri Stationers", "", "।", "&", null, undefined])("%s", (said) => {
     expect(matchCustomer(customers, said)).toEqual({ customer: null, choices: [] });
