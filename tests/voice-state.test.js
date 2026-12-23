@@ -1,0 +1,230 @@
+import { describe, expect, test } from "bun:test";
+import { OFF, micStatus, nextTick, step } from "../lib/voice-state.js";
+
+// Plays events from the microphone being off, and gives back where that leads and what was asked of it.
+function play(...events) {
+  let state = OFF;
+  const commands = [];
+  for (const [type, at, more] of events) {
+    const [next, command] = step(state, { type, at, ...more });
+    state = next;
+    if (command) commands.push(command);
+  }
+  return { state, commands };
+}
+
+const TAP_ON = [["press", 0], ["release", 120], ["opened", 200], ["listening", 900]];
+
+describe("a tap", () => {
+  test("starts listening, and says so only once the detector hears the microphone", () => {
+    expect(play(["press", 0])).toMatchObject({ state: { phase: "opening" }, commands: ["open"] });
+    expect(play(...TAP_ON.slice(0, 3))).toMatchObject({ state: { phase: "loading" }, commands: ["open", "listen"] });
+    expect(play(...TAP_ON)).toMatchObject({ state: { phase: "listening" }, commands: ["open", "listen"] });
+  });
+
+  test("also starts it when the microphone opened before the finger lifted", () => {
+    expect(play(["press", 0], ["opened", 100], ["release", 299])).toMatchObject({
+      state: { phase: "loading" },
+      commands: ["open", "record", "listen"],
+    });
+  });
+
+  test("while listening ends it on the way down, however long the press", () => {
+    expect(play(...TAP_ON, ["press", 5000])).toMatchObject({
+      state: { phase: "stopping", reason: "ended" },
+      commands: ["open", "listen", "finish"],
+    });
+    const { state, commands } = play(...TAP_ON, ["press", 5000], ["finished", 5050], ["release", 6000]);
+    expect(state).toEqual({ phase: "off", reason: "ended" });
+    expect(commands).toEqual(["open", "listen", "finish"]);
+  });
+});
+
+const HOLD_ON = [["press", 0], ["opened", 100], ["recording", 120], ["tick", 300]];
+
+describe("a hold", () => {
+  test("records from the moment the microphone opens and adds one item on release", () => {
+    expect(play(...HOLD_ON)).toMatchObject({ state: { phase: "holding", onAt: 120 }, commands: ["open", "record"] });
+    const { state, commands } = play(...HOLD_ON, ["release", 2000], ["finished", 2040]);
+    expect(state).toEqual({ phase: "off", reason: "held" });
+    expect(commands).toEqual(["open", "record", "finish"]);
+  });
+
+  test("of exactly 300 ms is a hold, even if the clock never ticked", () => {
+    expect(play(["press", 0], ["opened", 100], ["recording", 120], ["release", 300])).toMatchObject({
+      state: { phase: "stopping", reason: "held" },
+    });
+  });
+
+  test("let go before the microphone was on asks to hold again", () => {
+    expect(play(["press", 0], ["release", 700], ["opened", 900])).toEqual({
+      state: { phase: "off", reason: "hold_again" },
+      commands: ["open", "close"],
+    });
+    expect(play(["press", 0], ["opened", 500], ["release", 510])).toEqual({
+      state: { phase: "off", reason: "hold_again" },
+      commands: ["open", "record", "close"],
+    });
+  });
+});
+
+describe("the first permission prompt", () => {
+  test("starts listening after a tap", () => {
+    expect(play(["press", 0], ["release", 90], ["opened", 4000, { asked: true }])).toMatchObject({
+      state: { phase: "loading" },
+      commands: ["open", "listen"],
+    });
+  });
+
+  test("loses a hold, whether or not the browser ever says the finger lifted", () => {
+    const lost = { state: { phase: "off", reason: "hold_again" }, commands: ["open", "close"] };
+    expect(play(["press", 0], ["opened", 4000, { asked: true }])).toEqual(lost);
+    expect(play(["press", 0], ["release", 2500], ["opened", 4000, { asked: true }])).toEqual(lost);
+    expect(play(["press", 0], ["opened", 4000, { asked: true }], ["release", 5000])).toEqual(lost);
+  });
+
+  test("that takes the focus from a held key is a lost hold, not a tap", () => {
+    expect(play(["press", 0], ["release", 90, { lost: true }], ["opened", 4000, { asked: true }])).toEqual({
+      state: { phase: "off", reason: "hold_again" },
+      commands: ["open", "close"],
+    });
+  });
+});
+
+describe("two quick taps", () => {
+  test("turn the microphone off again without ending the bill", () => {
+    const cancelled = { phase: "off", reason: "cancelled" };
+    expect(play(["press", 0], ["release", 80], ["press", 200])).toEqual({ state: cancelled, commands: ["open", "close"] });
+    expect(play(["press", 0], ["release", 80], ["opened", 150], ["press", 200])).toEqual({
+      state: cancelled,
+      commands: ["open", "listen", "close"],
+    });
+    expect(play(["press", 0], ["release", 80], ["press", 200], ["release", 280]).state).toEqual(cancelled);
+  });
+
+  test("a hold tried again while the microphone is still opening counts as the hold", () => {
+    expect(play(["press", 0], ["release", 400], ["press", 600], ["opened", 700], ["recording", 710], ["release", 2000])).toMatchObject({
+      state: { phase: "stopping", reason: "held" },
+      commands: ["open", "record", "finish"],
+    });
+  });
+
+  test("a press while a line is being held or finished changes nothing", () => {
+    expect(play(...HOLD_ON, ["press", 900])).toMatchObject({ state: { phase: "holding" }, commands: ["open", "record"] });
+    expect(play(...TAP_ON, ["press", 5000], ["press", 5010])).toMatchObject({
+      state: { phase: "stopping", reason: "ended" },
+      commands: ["open", "listen", "finish"],
+    });
+  });
+});
+
+describe("stopping by itself", () => {
+  test("a refused microphone or a detector that can't load turns it off and says why", () => {
+    expect(play(["press", 0], ["release", 80], ["stop", 3000, { reason: "denied" }])).toEqual({
+      state: { phase: "off", reason: "denied" },
+      commands: ["open", "close"],
+    });
+    expect(play(...TAP_ON.slice(0, 3), ["stop", 3000, { reason: "load_failed" }])).toEqual({
+      state: { phase: "off", reason: "load_failed" },
+      commands: ["open", "listen", "close"],
+    });
+  });
+
+  test("a hidden tab or locked phone keeps what was being said", () => {
+    const hidden = ["stop", 4000, { reason: "hidden" }];
+    expect(play(...TAP_ON, hidden)).toMatchObject({ state: { phase: "stopping", reason: "hidden" }, commands: ["open", "listen", "finish"] });
+    expect(play(...HOLD_ON, hidden)).toMatchObject({ state: { phase: "stopping", reason: "hidden" }, commands: ["open", "record", "finish"] });
+    expect(play(["press", 0], ["release", 80], hidden)).toMatchObject({ state: { phase: "off", reason: "hidden" }, commands: ["open", "close"] });
+  });
+
+  test("a reason that arrives when the microphone is off or already stopping is ignored", () => {
+    expect(play(["stop", 10, { reason: "hidden" }])).toEqual({ state: { phase: "off", reason: null }, commands: [] });
+    expect(play(...TAP_ON, ["press", 5000], ["stop", 5010, { reason: "hidden" }]).state).toEqual({ phase: "stopping", reason: "ended" });
+  });
+});
+
+describe("a spoken finish", () => {
+  test("ends listening like the second tap", () => {
+    expect(play(...TAP_ON, ["end", 6000])).toMatchObject({
+      state: { phase: "stopping", reason: "ended" },
+      commands: ["open", "listen", "finish"],
+    });
+  });
+
+  test("said by holding, or heard after the microphone went off, still ends the bill", () => {
+    expect(play(...HOLD_ON, ["release", 2000], ["finished", 2040], ["end", 3000])).toMatchObject({
+      state: { phase: "off", reason: "ended" },
+      commands: ["open", "record", "finish"],
+    });
+    expect(play(...HOLD_ON, ["release", 2000], ["end", 2010], ["finished", 2040]).state).toEqual({ phase: "off", reason: "ended" });
+  });
+});
+
+describe("starting over", () => {
+  test("turns the microphone off without keeping anything or giving a reason", () => {
+    expect(play(...TAP_ON, ["reset", 5000])).toEqual({ state: { phase: "off", reason: null }, commands: ["open", "listen", "close"] });
+    expect(play(...TAP_ON, ["press", 5000], ["reset", 5010], ["finished", 5050])).toEqual({
+      state: { phase: "off", reason: null },
+      commands: ["open", "listen", "finish", "close"],
+    });
+  });
+});
+
+describe("time limits", () => {
+  test("a hold ends by itself after 28 seconds of recording", () => {
+    expect(play(...HOLD_ON, ["tick", 28119])).toMatchObject({ state: { phase: "holding" } });
+    expect(play(...HOLD_ON, ["tick", 28120], ["release", 29000])).toMatchObject({
+      state: { phase: "stopping", reason: "full" },
+      commands: ["open", "record", "finish"],
+    });
+  });
+
+  test("a line that never pauses is cut at 28 seconds, counting the 0.8 before it, and listening goes on", () => {
+    const talking = play(...TAP_ON, ["speech", 10000, { on: true }], ["tick", 37199]);
+    expect(talking).toMatchObject({ state: { phase: "listening" }, commands: ["open", "listen"] });
+    const cut = play(...TAP_ON, ["speech", 10000, { on: true }], ["tick", 37200]);
+    expect(cut).toMatchObject({ state: { phase: "listening" }, commands: ["open", "listen", "cut"] });
+    expect(play(...TAP_ON, ["speech", 10000, { on: true }], ["tick", 37200], ["tick", 37300]).commands).toEqual(["open", "listen", "cut"]);
+  });
+
+  test("a line that paused is not cut", () => {
+    expect(play(...TAP_ON, ["speech", 10000, { on: true }], ["speech", 14000, { on: false }], ["tick", 37200]).commands).toEqual(["open", "listen"]);
+  });
+
+  test("listening ends after 3 minutes in which nothing was added or changed", () => {
+    expect(play(...TAP_ON, ["tick", 180899]).state.phase).toBe("listening");
+    expect(play(...TAP_ON, ["tick", 180900])).toMatchObject({
+      state: { phase: "stopping", reason: "idle" },
+      commands: ["open", "listen", "finish"],
+    });
+    // Talking alone doesn't count, only a clip that did something.
+    expect(play(...TAP_ON, ["speech", 170000, { on: true }], ["tick", 180900]).state.reason).toBe("idle");
+    expect(play(...TAP_ON, ["changed", 100000], ["tick", 180900]).state.phase).toBe("listening");
+    expect(play(...TAP_ON, ["changed", 100000], ["tick", 280000]).state.reason).toBe("idle");
+  });
+
+  test("the next moment to look at the clock is the nearest limit", () => {
+    expect(nextTick(OFF)).toBeNull();
+    expect(nextTick(play(["press", 50], ["opened", 100]).state)).toBe(350);
+    expect(nextTick(play(...HOLD_ON).state)).toBe(28120);
+    expect(nextTick(play(...TAP_ON).state)).toBe(180900);
+    expect(nextTick(play(...TAP_ON, ["speech", 10000, { on: true }]).state)).toBe(37200);
+    expect(nextTick(play(...TAP_ON, ["speech", 170000, { on: true }]).state)).toBe(180900);
+    expect(nextTick(play(...TAP_ON, ["press", 5000]).state)).toBeNull();
+  });
+});
+
+describe("what the button says", () => {
+  test("is Listening only while the microphone is really on", () => {
+    const says = (...events) => micStatus(play(...events).state);
+    expect(micStatus(OFF)).toBe("off");
+    expect(says(["press", 0])).toBe("starting");
+    expect(says(["press", 0], ["opened", 100], ["recording", 120])).toBe("starting");
+    expect(says(["press", 0], ["opened", 100], ["tick", 300])).toBe("starting");
+    expect(says(["press", 0], ["opened", 100], ["tick", 300], ["recording", 340])).toBe("listening");
+    expect(says(...HOLD_ON)).toBe("listening");
+    expect(says(...TAP_ON.slice(0, 3))).toBe("starting");
+    expect(says(...TAP_ON)).toBe("listening");
+    expect(says(...TAP_ON, ["press", 5000])).toBe("stopping");
+  });
+});
