@@ -119,6 +119,9 @@ describe("parseLine", () => {
     expect(parseLine("50 natraj pencil saade teen rupaye")).toEqual({
       raw: "50 natraj pencil saade teen rupaye", qty: 50, unit: null, name: "natraj pencil", printed_price: null, rate: 3.5,
     });
+    expect(parseLine("50 natraj pencil sadhe teen rupaye")).toEqual({
+      raw: "50 natraj pencil sadhe teen rupaye", qty: 50, unit: null, name: "natraj pencil", printed_price: null, rate: 3.5,
+    });
     expect(parseLine("50 natraj pencil teen rupaye ke hisaab se")).toEqual({
       raw: "50 natraj pencil teen rupaye ke hisaab se", qty: 50, unit: null, name: "natraj pencil", printed_price: null, rate: 3,
     });
