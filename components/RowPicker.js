@@ -144,6 +144,10 @@ export default function RowPicker({
           ref={searchRef}
           id={`${id}-search`}
           type="search"
+          role="combobox"
+          aria-expanded={matches.length > 0}
+          aria-controls={`${id}-list`}
+          aria-activedescendant={matches[activeIdx] && `${id}-option-${activeIdx}`}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleSearchKeyDown}
@@ -151,11 +155,15 @@ export default function RowPicker({
           autoComplete="off"
         />
         {matches.length > 0 ? (
-          <ul ref={listRef} className="relative max-h-56 divide-y overflow-y-auto rounded-lg border" aria-label={`Matching items for line ${rowIndex + 1}`}>
+          <ul ref={listRef} id={`${id}-list`} role="listbox" className="relative max-h-56 divide-y overflow-y-auto rounded-lg border" aria-label={`Matching items for line ${rowIndex + 1}`}>
             {matches.map((item, i) => (
-              <li key={item.id}>
+              <li key={item.id} role="none">
                 <button
                   type="button"
+                  role="option"
+                  id={`${id}-option-${i}`}
+                  aria-selected={i === activeIdx}
+                  tabIndex={-1}
                   className={cn(
                     "flex min-h-9 w-full cursor-pointer flex-wrap items-baseline justify-between gap-x-3 px-3 py-2 text-left -outline-offset-2 hover:bg-accent max-md:min-h-10",
                     i === activeIdx && "bg-accent outline-2 outline-ring",

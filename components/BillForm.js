@@ -423,7 +423,8 @@ export default function BillForm({
 
   const handleTogglePicker = useCallback((key, open) => {
     setPickerState(open ? { key, autoFocus: true } : { key: null, autoFocus: false });
-  }, []);
+    if (!open) focusLineBox();
+  }, [focusLineBox]);
 
   const handleQtyChange = useCallback((key, value) => {
     setDraft((prev) => ({
