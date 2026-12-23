@@ -145,6 +145,46 @@ describe("matchLine", () => {
     expect(draftLine(learned, phrase)).toMatchObject({ status: "sure", item_id: 1439, unit_price: 3 });
   });
 
+  test("a remembered choice with a printed price needs no question, in either script", () => {
+    const { id } = items.find((item) => item.name === "Doms Recit 5 Eraser");
+    const learned = buildIndex(items, [{ alias: aliasKey("rubber Doms 5/-"), item_id: id }]);
+    for (const phrase of ["sau rubber Doms paanch wala", "सौ रबर डोम्स पांच वाला"]) {
+      expect(draftLine(index, phrase).status).toBe("ask");
+      expect(draftLine(learned, phrase)).toMatchObject({ status: "sure", item_id: id, qty: 100, choices: [] });
+    }
+    // Another price is another item.
+    expect(draftLine(learned, "sau rubber Doms das wala").status).toBe("ask");
+  });
+
+  test("a brand spelled in Hindi finds what was picked in English", () => {
+    const learned = buildIndex(items, [{ alias: aliasKey("natraj pencil 2/-"), item_id: 1896 }]);
+    for (const phrase of ["das nataraj pencil do wali", "दस नटराज पेंसिल दो वाली"]) {
+      expect(draftLine(index, phrase).status).toBe("ask");
+      expect(draftLine(learned, phrase)).toMatchObject({ status: "sure", item_id: 1896 });
+    }
+  });
+
+  test("two different picks for the same words are asked about again, with both on top", () => {
+    const learned = (name, ...ids) => buildIndex(items, ids.map((item_id) => ({ alias: aliasKey(name), item_id })));
+    const wala = draftLine(learned("rubber Doms 5/-", 1433, 1440), "sau rubber Doms paanch wala");
+    expect(wala.status).toBe("ask");
+    expect(wala.choices.slice(0, 2).map((c) => c.id).sort()).toEqual([1433, 1440]);
+
+    // Also when the words name one item exactly, which needs no question on its own.
+    expect(draftLine(index, "10 doms fusion pencil")).toMatchObject({ status: "sure", item_id: 1750 });
+    const exact = draftLine(learned("doms fusion pencil", 1750, 1796), "10 doms fusion pencil");
+    expect(exact.status).toBe("ask");
+    expect(exact.choices.slice(0, 2).map((c) => c.id).sort()).toEqual([1750, 1796]);
+  });
+
+  test("a remembered choice gives way when another brand or kind of product was said", () => {
+    for (const [name, item_id] of [["rubber Doms 5/-", 1413], ["rubber Doms 5/-", 1750]]) {
+      const row = draftLine(buildIndex(items, [{ alias: aliasKey(name), item_id }]), "sau rubber Doms paanch wala");
+      expect(row.status).toBe("ask");
+      expect(row.choices.map((c) => c.id)).not.toContain(item_id);
+    }
+  });
+
   test("catalog names never return wrong sure or ask without themselves", () => {
     const sameName = new Map();
     for (const it of items) {
