@@ -1,5 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { buildIndex } from "../lib/catalog.js";
 import { parseLine } from "../lib/line.js";
+import { readSpoken } from "../lib/spoken.js";
+import rows from "./fixtures/catalog.json";
+
+const index = buildIndex(rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name, category, unit, sell_price })));
+const read = (text, context = {}) => readSpoken(text, { index, hasQuestion: true, hasLastRow: true, ...context });
+// What a bill row made from each line would hold.
+const lines = (text) => read(text).map((action) => {
+  const { qty, name, printed_price, rate } = parseLine(action.text);
+  return [action.type, qty, name, printed_price, rate];
+});
 
 describe("a rate said with its currency sign", () => {
   test.each([
@@ -20,5 +31,164 @@ describe("a quantity said twice", () => {
   test("bigger parts first is still one number", () => {
     expect(parseLine("do lakh pachaas hazaar teen sau rubber").qty).toBe(250300);
     expect(parseLine("एक हजार दो सौ पचास रबर").qty).toBe(1250);
+  });
+});
+
+describe("lines", () => {
+  test.each([
+    ["सौ rubber Doms पांच वाला", 100, "rubber Doms", 5, null],
+    ["sau rubber Doms paanch wala", 100, "rubber Doms", 5, null],
+    ["दो सौ पांच वाला रबर", 200, "रबर", 5, null],
+    ["do sau paanch wala rubber", 200, "rubber", 5, null],
+    ["Sau rubber, Doms, paanch wala.", 100, "rubber Doms", 5, null],
+    ["सौ रबर, डोम्स, पांच वाला।", 100, "रबर डोम्स", 5, null],
+    ["हाँ सौ रबर", 100, "रबर", null, null],
+    ["Haan, sau rubber", 100, "rubber", null, null],
+    ["अच्छा दस natraj pencil rate दो रुपये पचास पैसे", 10, "natraj pencil", null, 2.5],
+    ["Achha das natraj pencil rate do rupaye pachaas paise", 10, "natraj pencil", null, 2.5],
+    ["Bhaiya pachaas Cello pen likh do", 50, "Cello pen", null, null],
+    ["भैया, पचास सेलो पेन लिख दो।", 50, "सेलो पेन", null, null],
+    ["3 दर्जन Classmate copy rate ₹40", 36, "Classmate copy", null, 40],
+    ["तीन दर्जन क्लासमेट कॉपी रेट ₹40।", 36, "क्लासमेट कॉपी", null, 40],
+    ["Haan haan, achha phir das natraj pencil likho.", 10, "natraj pencil", null, null],
+    ["ओके और फिर दस नटराज पेंसिल लिखो", 10, "नटराज पेंसिल", null, null],
+    ["das natraj pencil rate 2.50", 10, "natraj pencil", null, 2.5],
+    ["दस नटराज पेंसिल रेट 2.50।", 10, "नटराज पेंसिल", null, 2.5],
+  ])("%s", (text, qty, name, printed, rate) => {
+    expect(lines(text)).toEqual([["line", qty, name, printed, rate]]);
+  });
+});
+
+describe("commands", () => {
+  test.each([
+    ["Bill poora.", { type: "finish" }],
+    ["बिल पूरा।", { type: "finish" }],
+    ["bill pura", { type: "finish" }],
+    ["Haan, bill poora ho gaya", { type: "finish" }],
+    ["बिल पूरा हो गया।", { type: "finish" }],
+    ["Pehla", { type: "answer", n: 1 }],
+    ["पहला।", { type: "answer", n: 1 }],
+    ["pehla wala", { type: "answer", n: 1 }],
+    ["Doosra.", { type: "answer", n: 2 }],
+    ["दूसरा वाला", { type: "answer", n: 2 }],
+    ["teesra", { type: "answer", n: 3 }],
+    ["तीसरा वाला।", { type: "answer", n: 3 }],
+    ["doosri wali", { type: "answer", n: 2 }],
+    ["पहली वाली", { type: "answer", n: 1 }],
+    ["first", { type: "answer", n: 1 }],
+    ["Second wala", { type: "answer", n: 2 }],
+    ["सेकंड", { type: "answer", n: 2 }],
+    ["थर्ड वाला", { type: "answer", n: 3 }],
+    ["Hata do", { type: "remove" }],
+    ["हटा दो।", { type: "remove" }],
+    ["hatao", { type: "remove" }],
+    ["mita do", { type: "remove" }],
+    ["मिटा दो", { type: "remove" }],
+    ["Delete.", { type: "remove" }],
+    ["डिलीट", { type: "remove" }],
+    ["Nahi, do sau", { type: "qty", qty: 200 }],
+    ["नहीं, दो सौ।", { type: "qty", qty: 200 }],
+    ["Galat, dhai sau", { type: "qty", qty: 250 }],
+    ["गलत दो सौ पचास", { type: "qty", qty: 250 }],
+    ["Nahi nahi bhaiya, 1,200.", { type: "qty", qty: 1200 }],
+    ["nahi 2", { type: "qty", qty: 2 }],
+    ["Rate teen rupaye", { type: "rate", unit_price: 3 }],
+    ["रेट तीन रुपये।", { type: "rate", unit_price: 3 }],
+    ["Rate 2.50.", { type: "rate", unit_price: 2.5 }],
+    ["rate do rupaye pachaas paise", { type: "rate", unit_price: 2.5 }],
+    ["रेट ₹40", { type: "rate", unit_price: 40 }],
+    ["Party Verma Book Depot", { type: "customer", name: "Verma Book Depot" }],
+    ["पार्टी वर्मा बुक डिपो", { type: "customer", name: "वर्मा बुक डिपो" }],
+    ["Achha, customer: Verma & Sons.", { type: "customer", name: "Verma & Sons" }],
+    ["कस्टमर, वर्मा बुक डिपो।", { type: "customer", name: "वर्मा बुक डिपो" }],
+    ["Party Gupta 99 Store", { type: "customer", name: "Gupta 99 Store" }],
+    ["Party Shri Ram aur Sons", { type: "customer", name: "Shri Ram aur Sons" }],
+    ["Party M/s. 4 Star Pencil Traders", { type: "customer", name: "M/s. 4 Star Pencil Traders" }],
+    ["पार्टी तीन मूर्ति स्टोर, नं. 2 बाज़ार", { type: "customer", name: "तीन मूर्ति स्टोर, नं. 2 बाज़ार" }],
+  ])("%s", (text, action) => {
+    expect(read(text)).toEqual([{ ...action, text }]);
+  });
+});
+
+describe("two lines in one breath", () => {
+  test.each([
+    ["Sau rubber Doms paanch wala, do sau Nataraj pencil", [[100, "rubber Doms", 5], [200, "Nataraj pencil", null]]],
+    ["सौ रबर डोम्स पांच वाला, दो सौ नटराज पेंसिल।", [[100, "रबर डोम्स", 5], [200, "नटराज पेंसिल", null]]],
+    ["सौ रबर डोम्स पांच वाला। दो सौ नटराज पेंसिल।", [[100, "रबर डोम्स", 5], [200, "नटराज पेंसिल", null]]],
+    ["Sau rubber Doms aur do sau Nataraj pencil", [[100, "rubber Doms", null], [200, "Nataraj pencil", null]]],
+    ["सौ रबर और दो सौ पेंसिल और पचास पेन लिख दो।", [[100, "रबर", null], [200, "पेंसिल", null], [50, "पेन", null]]],
+    ["Haan sau rubber likh do, phir do sau, Nataraj, pencil", [[100, "rubber", null], [200, "Nataraj pencil", null]]],
+    ["Sau rubber, paanch wala Doms, do sau pencil", [[100, "rubber Doms", 5], [200, "pencil", null]]],
+    // The same item twice, where the second quantity is also a number in the first item's name.
+    ["10 doms pencil 12 shades, 12 doms pencil", [[10, "doms pencil 12 shades", null], [12, "doms pencil", null]]],
+  ])("%s", (text, expected) => {
+    expect(lines(text)).toEqual(expected.map(([qty, name, printed]) => ["line", qty, name, printed, null]));
+  });
+
+  test.each([
+    ["sau rubber aur pencil", 100, "rubber aur pencil"],
+    ["10 DRAWING BOOK (WHITE), 16 Pages 503", 10, "DRAWING BOOK (WHITE) 16 Pages 503"],
+    ["10 KAVYA ALEKHAN KALA 11, 12", 10, "KAVYA ALEKHAN KALA 11 12"],
+    ["Nataraj pencil, do darjan", 24, "Nataraj pencil"],
+    ["sau paper weight No. 150 bada", 100, "paper weight No 150 bada"],
+    ["सौ पेपर वेट नं. 150 बड़ा", 100, "पेपर वेट नं 150 बड़ा"],
+    ["sau rubber Rs. 5 Doms", 100, "rubber Doms", 5],
+  ])("stays one line: %s", (text, qty, name, rate = null) => {
+    expect(lines(text)).toEqual([["line", qty, name, null, rate]]);
+  });
+
+  test("a customer and then a line", () => {
+    expect(read("पार्टी वर्मा बुक डिपो, सौ रबर डोम्स।")).toEqual([
+      { type: "customer", name: "वर्मा बुक डिपो", text: "पार्टी वर्मा बुक डिपो" },
+      { type: "line", text: "सौ रबर डोम्स" },
+    ]);
+  });
+});
+
+describe("a command word inside a line is part of the line", () => {
+  test.each([
+    ["10 first aid box", 10, "first aid box"],
+    ["das Doms Second Pencil", 10, "Doms Second Pencil"],
+    ["sau party popper", 100, "party popper"],
+    ["पचास बिल बुक", 50, "बिल बुक"],
+    ["do rubber", 2, "rubber"],
+  ])("%s", (text, qty, name) => {
+    expect(lines(text)).toEqual([["line", qty, name, null, null]]);
+  });
+});
+
+describe("a line without a quantity", () => {
+  test.each(["natraj 621 pencil", "rubber Doms paanch wala", "रबर डोम्स रेट तीन रुपये"])("%s", (text) => {
+    expect(read(text)).toEqual([{ type: "line", text }]);
+  });
+});
+
+describe("unsure", () => {
+  test.each([
+    "Haan bolo bhaiya kya chahiye", "हाँ बोलो भैया क्या चाहिए?",
+    "Haan achha.", "और", "likh do",
+    "Party.", "पार्टी", "customer bhaiya",
+    // "do" is also "give", and a number with no name is not an item.
+    "do", "दो", "ek", "teen", "haan do", "sau", "paanch wala", "nahi do", "नहीं दो।", "rate do", "रेट दो",
+    // "Nahi" and something else corrects a line in a way only a person can apply.
+    "nahi chahiye", "Nahi, sau rubber Doms", "नहीं, सौ रबर डोम्स", "nahi rate teen rupaye", "nahi do packet",
+    "nahi do darjan", "nahi paanch wala", "nahi, sau sath", "nahi, dhai", "sau nahi do sau rubber", "सौ रबर, नहीं, दो सौ रबर",
+    "rate", "teen rupaye rate", "rate teen rupaye kar do", "rate teen rupaye, sau rubber", "rate teen wala", "rate zero", "rate 3 50", "bill", "bill do", "pehla sau", "hata do rubber",
+    // Two quantities for one name.
+    "Sau, do sau rubber", "सौ, पचास रबर", "sau aur pachaas rubber", "sau rubber, do sau", "sau do sau rubber",
+    "rubber Doms", "ਸੌ rubber",
+  ])("%s", (text) => {
+    expect(read(text)).toEqual([{ type: "unsure", text }]);
+  });
+
+  test.each([
+    ["pehla", { hasQuestion: false }], ["दूसरा वाला", { hasQuestion: false }],
+    ["hata do", { hasLastRow: false }], ["Nahi, do sau", { hasLastRow: false }], ["Rate teen rupaye", { hasLastRow: false }],
+  ])("nothing to act on: %s", (text, context) => {
+    expect(read(text, context)).toEqual([{ type: "unsure", text }]);
+  });
+
+  test("silence is nothing at all", () => {
+    for (const text of ["", "  ", "।", " . ", null, undefined]) expect(read(text)).toEqual([]);
   });
 });
