@@ -6,7 +6,7 @@ const box = "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 
 const ask = "border-brand/40 bg-brand/6";
 const wrong = "border-destructive/50 bg-destructive/8 font-medium text-destructive";
 
-const lostText = (n) => `${n} ${n === 1 ? "recording was" : "recordings were"} lost when this page closed. Say ${n === 1 ? "that line" : "those lines"} again.`;
+const lostText = (n) => `${n} ${n === 1 ? "recording was" : "recordings were"} lost. Say ${n === 1 ? "that line" : "those lines"} again.`;
 
 // Everything that needs a person and has no line on the bill, kept above the line box so it stays in sight.
 export default function BillNotices({

@@ -75,6 +75,7 @@ export function useSpokenBill({ draftRef, change, ask, where, makeKey, disabled,
     getAbout: () => ({ ask, last: draftRef.current.rows.at(-1) ?? null }),
     onHeard,
     onSkipped: (clip, behind) => passOn(clip, null, behind),
+    onLost: () => change((prev) => ({ ...prev, heard: [...(prev.heard ?? []), { key: makeKey(), lost: 1 }] })),
     // The microphone goes off as soon as someone says so. What was said before that can still be on its way.
     onWords(text) {
       if (readSpoken(text, where()).some(({ type }) => type === "finish")) voice.end();

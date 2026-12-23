@@ -113,20 +113,21 @@ function createVoice({ latest, onView }) {
     release(mine);
   }
 
+  const fail = (mine, reason) => session === mine && dispatch("stop", { reason });
+
   const commands = {
     async open() {
       const mine = (session = {});
-      const stop = (reason) => session === mine && dispatch("stop", { reason });
       try {
         const allowed = wasAllowed || isAllowed();
         mine.stream = await navigator.mediaDevices.getUserMedia(CAPTURE);
         const asked = !(await allowed);
         wasAllowed = true;
         if (session !== mine) return release(mine);
-        mine.stream.getAudioTracks()[0].addEventListener("ended", () => stop("mic_lost"));
+        mine.stream.getAudioTracks()[0].addEventListener("ended", () => fail(mine, "mic_lost"));
         dispatch("opened", { asked });
       } catch (error) {
-        stop(OPEN_FAILED[error.name] ?? "mic_failed");
+        fail(mine, OPEN_FAILED[error.name] ?? "mic_failed");
       }
     },
 
@@ -137,12 +138,13 @@ function createVoice({ latest, onView }) {
         const recorder = (mine.recorder = new MediaRecorder(mine.stream));
         recorder.onstart = () => session === mine && dispatch("recording");
         recorder.ondataavailable = ({ data }) => parts.push(data);
+        recorder.onerror = () => fail(mine, "mic_lost");
         mine.recorded = new Promise((resolve) => {
           recorder.onstop = () => resolve(new Blob(parts, { type: recorder.mimeType }));
         });
         recorder.start();
       } catch {
-        dispatch("stop", { reason: "mic_failed" });
+        fail(mine, "mic_failed");
       }
     },
 
@@ -151,10 +153,13 @@ function createVoice({ latest, onView }) {
       try {
         mine.recorder?.stop();
         mine.recorder = null;
-        mine.context = new AudioContext();
+        const context = (mine.context = new AudioContext());
+        // An iPhone can start it paused, and pauses it for a phone call. Nothing would be heard then.
+        context.onstatechange = () => context.state !== "running" && state.phase === "listening" && fail(mine, "mic_lost");
+        context.resume().catch(() => {});
         const { MicVAD, utils } = await import("@ricky0123/vad-web");
         mine.detector = await MicVAD.new({
-          audioContext: mine.context,
+          audioContext: context,
           getStream: async () => mine.stream,
           pauseStream: async () => {},
           resumeStream: async () => mine.stream,
@@ -189,8 +194,9 @@ function createVoice({ latest, onView }) {
         });
         if (session !== mine) return release(mine);
         await mine.detector.start();
+        if (session === mine) dispatch("started");
       } catch {
-        if (session === mine) dispatch("stop", { reason: "load_failed" });
+        fail(mine, "load_failed");
       }
     },
 
@@ -201,7 +207,7 @@ function createVoice({ latest, onView }) {
         await mine.detector.pause();
         await mine.detector.start();
       } catch {
-        if (session === mine) dispatch("stop", { reason: "mic_failed" });
+        fail(mine, "mic_failed");
       }
     },
 
@@ -222,6 +228,12 @@ function createVoice({ latest, onView }) {
       }
       close();
       dispatch("finished", { empty });
+    },
+
+    // The recorder never handed over what it had.
+    give_up() {
+      if (session.clip) latest.current.onLost();
+      close();
     },
 
     close,
@@ -264,7 +276,7 @@ function createVoice({ latest, onView }) {
 
 // Microphone, gestures and the queue of recordings. Each clip is { by: "tap" or "hold", about }, where `about`
 // is what `getAbout()` gave when it began. `onHeard(clip, text, behind)` gets each one in spoken order,
-// `onSkipped(clip, behind)` one that was discarded, and `onWords(text)` any text as soon as it is known.
+// `onSkipped(clip, behind)` one that was discarded, `onLost()` says one never ended, and `onWords(text)` gives any text at once.
 // Several can arrive before the next render, so they must read the bill from a ref, not from props or state.
 export function useVoice(handlers) {
   const latest = useRef(null);
