@@ -53,12 +53,20 @@ export default function RowPicker({
   const [itemSaving, setItemSaving] = useState(false);
   const [onceName, setOnceName] = useState(row.name || row.heard || "");
   const searchRef = useRef(null);
+  const isOpenRef = useRef(false);
   const listRef = useActiveInView(activeIdx, query);
   const id = useId();
 
   useEffect(() => {
     if (autoFocusSearch) searchRef.current?.focus();
   }, [autoFocusSearch]);
+
+  useEffect(() => {
+    isOpenRef.current = true;
+    return () => {
+      isOpenRef.current = false;
+    };
+  }, []);
 
   const matches = useMemo(() => {
     const q = normText(query);
@@ -101,7 +109,8 @@ export default function RowPicker({
         return;
       }
       if (result?.ok && result.item) {
-        onCreateItem(row.key, result.item);
+        // Closed by now means another item was picked, or the line is gone.
+        onCreateItem(isOpenRef.current ? row.key : null, result.item);
       } else {
         setItemError("Could not add the item.");
       }

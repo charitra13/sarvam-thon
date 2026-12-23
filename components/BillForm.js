@@ -366,7 +366,8 @@ export default function BillForm({
           said.push(describeAdded(row));
         }
         if (type === "line" || type === "qty" || type === "rate") showKeyRef.current = (row ?? after).key;
-        if (type === "customer") customerRef.current?.close();
+        // Closes the form for a customer heard before, and one still being added no longer goes on the bill.
+        if (type === "customer" || type === "ask_customer") customerRef.current?.close();
         if (type === "ask_customer") {
           said.push(`Heard customer ${name}. Choose the customer.`);
           if (!matchCustomer(allCustomers, name).choices.length) customerRef.current?.add(name, { focus: false });
@@ -483,7 +484,7 @@ export default function BillForm({
     };
     setExtraItems((prev) => [...prev, slimItem]);
     if (rawItem.category) setExtraCategories((prev) => [...prev, rawItem.category]);
-    handlePickItem(key, slimItem);
+    if (key) handlePickItem(key, slimItem);
   }, [handlePickItem]);
 
   const handleUseOnce = useCallback((key, name) => {

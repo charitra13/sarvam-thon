@@ -28,6 +28,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
   const inputRef = useRef(null);
   const nameRef = useRef(null);
   const phoneRef = useRef(null);
+  const requestRef = useRef(null); // the customer being added, until someone chooses otherwise
   const listRef = useActiveInView(activeIdx, query);
 
   const matches = useMemo(() => {
@@ -60,6 +61,12 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
     setEditing(false);
     setListOpen(false);
     setShowAdd(false);
+    forgetRequest();
+  }
+
+  function forgetRequest() {
+    requestRef.current = null;
+    setAdding(false);
     setAddError("");
   }
 
@@ -72,7 +79,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
   function openAdd(name) {
     setNewName(name);
     setNewPhone("");
-    setAddError("");
+    forgetRequest();
     setListOpen(false);
     setShowAdd(true);
   }
@@ -105,13 +112,11 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
       return;
     }
 
+    const request = (requestRef.current = {});
+    const isNewest = () => requestRef.current === request;
     setAdding(true);
     try {
       const result = await whileAdding(addCustomerAction({ name, phone: phone || null }));
-      if (result?.error) {
-        setAddError(result.error);
-        return;
-      }
       if (result?.customer) {
         const added = {
           id: result.customer.id,
@@ -119,14 +124,14 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
           phone: result.customer.phone ?? null,
         };
         onAdded(added);
-        select(added);
-      } else {
-        setAddError("Could not add the customer.");
+        if (isNewest()) select(added);
+      } else if (isNewest()) {
+        setAddError(result?.error ?? "Could not add the customer.");
       }
     } catch {
-      setAddError("Could not reach the server. Check your connection or sign in, then try again.");
+      if (isNewest()) setAddError("Could not reach the server. Check your connection or sign in, then try again.");
     } finally {
-      setAdding(false);
+      if (isNewest()) setAdding(false);
     }
   }
 
