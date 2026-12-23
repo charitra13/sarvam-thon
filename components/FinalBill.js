@@ -2,6 +2,7 @@
 
 import { PlusIcon, XIcon } from "lucide-react";
 import { Money } from "./Figures.js";
+import { customerDetail } from "./format.js";
 import { preventEnterSave, stopWheel } from "./RowPicker.js";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ export default function FinalBill({ ref, final, left, customer, summary, charges
         <div className="border-b pb-3">
           <p className="text-xs text-muted-foreground">{settled ? "Final bill for" : "Bill for"}</p>
           <h2 className="text-2xl leading-tight font-semibold tracking-tight wrap-anywhere">{customer?.name ?? "No customer yet"}</h2>
+          {customer && <p className="text-muted-foreground tabular-nums wrap-anywhere">{customerDetail(customer)}</p>}
         </div>
       )}
 

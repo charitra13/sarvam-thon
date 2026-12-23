@@ -2,6 +2,7 @@
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { addCustomerAction } from "../app/actions.js";
+import { customerDetail } from "./format.js";
 import { normText } from "./RowPicker.js";
 import { useActiveInView } from "./useActiveInView.js";
 import { cn } from "@/lib/utils";
@@ -122,6 +123,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
           id: result.customer.id,
           name: result.customer.name,
           phone: result.customer.phone ?? null,
+          address: result.customer.address ?? null,
         };
         onAdded(added);
         if (isNewest()) select(added);
@@ -214,7 +216,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
                   onClick={() => select(c)}
                 >
                   <span>{c.name}</span>
-                  {c.phone && <span className="text-muted-foreground tabular-nums">{c.phone}</span>}
+                  <span className="text-muted-foreground tabular-nums wrap-anywhere">{customerDetail(c)}</span>
                 </li>
               ))}
               {offerAdd && (
@@ -239,7 +241,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
         <div className="flex min-h-9 items-center justify-between gap-3 rounded-lg border bg-muted pl-3 max-md:min-h-10">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 py-1">
             <span className="font-semibold wrap-anywhere">{customer.name}</span>
-            {customer.phone && <span className="text-muted-foreground tabular-nums">{customer.phone}</span>}
+            <span className="text-muted-foreground tabular-nums wrap-anywhere">{customerDetail(customer)}</span>
           </div>
           <Button variant="ghost" size="sm" className="text-brand" onClick={search}>Change</Button>
         </div>

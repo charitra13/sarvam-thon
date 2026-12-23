@@ -30,7 +30,7 @@ export default async function NewBillPage({ searchParams }) {
   const categories = [...new Set(rawItems.map((item) => item.category).filter(Boolean))].sort();
   const items = rawItems.map(({ id, name, unit, sell_price }) => ({ id, name, unit, sell_price }));
   const aliases = rawAliases.map(({ alias, item_id }) => ({ alias, item_id }));
-  const customers = rawCustomers.map(({ id, name, phone }) => ({ id, name, phone }));
+  const customers = rawCustomers.map(({ id, name, phone, address }) => ({ id, name, phone, address }));
   const initialCustomerId = rawCustomerId !== null && customers.some((c) => c.id === rawCustomerId)
     ? rawCustomerId
     : null;

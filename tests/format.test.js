@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   billLabel,
   billSearchHref,
+  customerDetail,
   firstParam,
   formatBillDate,
   formatChange,
@@ -141,4 +142,10 @@ describe("exact item filters in the address", () => {
     expect(billSearchHref("/invoices", { item: "12", from: "2026-12-01", page: 2 })).toBe("/invoices?item=12&from=2026-12-01&page=2");
     expect(billSearchHref("/invoices", { one_off: "Gift & wrap" })).toBe("/invoices?one_off=Gift+%26+wrap");
   });
+});
+
+test("customers with the same name are told apart by phone and address", () => {
+  expect(customerDetail({ name: "Gupta Book Depot", phone: "98100 1", address: "Sadar Bazar" })).toBe("98100 1 · Sadar Bazar");
+  expect(customerDetail({ name: "Gupta Book Depot", phone: null, address: "Sadar Bazar" })).toBe("Sadar Bazar");
+  expect(customerDetail({ name: "Gupta Book Depot", phone: null, address: null })).toBe("");
 });

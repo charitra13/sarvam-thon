@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { hearClip, lastFor, stillStands, undoSpoken } from "../lib/spoken-bill.js";
 import { readSpoken } from "../lib/spoken.js";
-import { formatMoney } from "./format.js";
+import { customerDetail, formatMoney } from "./format.js";
 import { useVoice } from "./useVoice.js";
 import { closeToasts, toast } from "@/components/ui/toast.js";
 
@@ -29,7 +29,7 @@ const NO_WORDS = {
 };
 
 const TOAST_TEXT = {
-  customer: ({ customer }) => `Customer: ${customer.name}`,
+  customer: ({ customer }) => `Customer: ${[customer.name, customerDetail(customer)].filter(Boolean).join(" · ")}`,
   answer: ({ n, name }) => `Line ${n}: ${name}`,
   qty: ({ n, qty }) => `Line ${n}: quantity is now ${qty.toLocaleString("en-IN")}`,
   rate: ({ n, unit_price }) => `Line ${n}: rate is now ${formatMoney(unit_price)}`,
