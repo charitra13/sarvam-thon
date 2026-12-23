@@ -298,6 +298,23 @@ if (!testUrl) {
       expect((await data.searchBills({ q: "no-such-match-xyz" }))).toEqual({ bills: [], count: 0, page: 1, pages: 1 });
     });
 
+    test("the bill with exactly that number comes first, however many others contain it", async () => {
+      const { customer } = await data.addCustomer({ name: "Exact Number Stores" });
+      const line = { item_id: null, name: "Tape 77 mm", qty: 1, unit: "pc", unit_price: 5, heard: null };
+      const save = (n, invoice_no, invoice_date) => data.createBill({
+        save_key: `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa0${n}`, customer_id: customer.id, invoice_no, invoice_date, lines: [line],
+      });
+      const { id: wanted } = await save(1, "77", "2024-01-01");
+      await save(2, "1770", "2026-07-01");
+      await save(3, "A-77", "2026-07-02");
+      const { id: unnumbered } = await save(4, null, "2024-01-02");
+      await save(5, `9${unnumbered}`, "2026-07-03");
+      for (const q of ["77", "bill 77", "Bill 77"]) expect([q, (await data.searchBills({ q, customer_id: customer.id })).bills[0].id]).toEqual([q, wanted]);
+      expect((await data.searchBills({ q: `Bill ${unnumbered}`, customer_id: customer.id })).bills[0].id).toBe(unnumbered);
+      // Without a number asked for, newest first as before.
+      expect((await data.searchBills({ q: "tape", customer_id: customer.id })).bills.map((b) => b.invoice_date)).toEqual(["2026-07-03", "2026-07-02", "2026-07-01", "2024-01-02", "2024-01-01"]);
+    });
+
     test("finds a phone number however it was typed, and the word bill alone is not a match", async () => {
       const { customer } = await data.addCustomer({ name: "Phone Format Traders", phone: "+91 98110 23456" });
       const { id } = await data.createBill({
