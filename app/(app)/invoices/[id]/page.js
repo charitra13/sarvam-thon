@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getBill } from "../../../../lib/data.js";
 import BillActions from "../../../../components/BillActions.js";
+import { Money, Status } from "../../../../components/Figures.js";
+import Page from "../../../../components/Page.js";
 import {
   billLabel,
   firstParam,
@@ -9,10 +11,15 @@ import {
   formatMoney,
   formatTimestampDate,
 } from "../../../../components/format.js";
-import styles from "../../../../components/pages.module.css";
+import { Alert } from "@/components/ui/alert";
+import { buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Bill · Munshi" };
+export const metadata = { title: "Bill" };
+
+const qty = (line) => `${line.qty.toLocaleString("en-IN")}${line.unit ? ` ${line.unit}` : ""}`;
 
 export default async function BillPage({ params, searchParams }) {
   const { id } = await params;
@@ -20,86 +27,99 @@ export default async function BillPage({ params, searchParams }) {
   const invoice = await getBill(id);
   if (!invoice) notFound();
 
-  const alreadySaved = firstParam((await searchParams)?.already) === "1";
+  const query = await searchParams;
+  const alreadySaved = firstParam(query?.already) === "1";
   const label = billLabel(invoice);
+  const title = invoice.invoice_no ? `Bill ${label}` : label;
   const cancelledDate = invoice.cancelled_at ? formatTimestampDate(invoice.cancelled_at) : "";
 
   return (
-    <>
-      <Link className={`${styles.back} no-print`} href="/">← All bills</Link>
-
+    <Page
+      title={title}
+      parent={{ href: "/invoices", label: "Bills" }}
+      className="max-w-6xl"
+      actions={<Link href="/invoices/new" className={buttonVariants()}>New bill</Link>}
+      aside={<BillActions billId={invoice.id} isCancelled={Boolean(invoice.cancelled_at)} printNow={firstParam(query?.print) === "1"} />}
+    >
       {alreadySaved && (
-        <p className={`${styles.notice} no-print`} role="status">
-          This bill was already saved, so it was not saved again.
-        </p>
+        <Alert role="status" className="print:hidden">This bill was already saved, so it was not saved again.</Alert>
       )}
 
-      <BillActions billId={invoice.id} isCancelled={Boolean(invoice.cancelled_at)} />
+      <Card className="py-0 print:hidden">
+        <dl className="grid grid-cols-2 gap-y-4 py-4 sm:grid-cols-4">
+          {[
+            ["Total", <Money key="total" value={invoice.total} />],
+            ["Status", <Status key="status" cancelled={Boolean(invoice.cancelled_at)} />],
+            ["Bill date", formatBillDate(invoice.invoice_date)],
+            ["Lines", invoice.lines.length.toLocaleString("en-IN")],
+          ].map(([name, value]) => (
+            <div key={name} className="min-w-0 px-5 even:border-l sm:not-first:border-l">
+              <dt className="text-xs text-muted-foreground">{name}</dt>
+              <dd className="mt-1 text-base font-medium tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
 
-      <article className={`sheet ${styles.paper}`} aria-label={`Bill ${label}`}>
-        <header className={styles.invoiceHead}>
-          <h1 className={styles.shopName}>Track Desk<br />Stationery</h1>
-          <div className={styles.billMeta}>
-            <span className={styles.eyebrow}>Bill number</span>
-            <strong>{label}</strong>
-            <span className={styles.subtle}>{formatBillDate(invoice.invoice_date)}</span>
+      <article className="rounded-lg border bg-card shadow-xs print:rounded-none print:border-0" aria-label={title}>
+        <header className="flex flex-wrap justify-between gap-x-8 gap-y-4 border-b p-5 md:p-8 print:px-0 print:pt-0 print:pb-4">
+          <h2 className="text-xl font-semibold tracking-tight">Track Desk Stationery</h2>
+          <div className="sm:text-right print:text-right">
+            <p className="text-xs text-muted-foreground">Bill number</p>
+            <p className="text-lg font-semibold wrap-anywhere">{label}</p>
+            <p className="text-muted-foreground">{formatBillDate(invoice.invoice_date)}</p>
           </div>
         </header>
 
         {invoice.cancelled_at && (
-          <div className={styles.cancelledBanner} role="status">
-            <span className="stamp stamp--due">Cancelled</span>
-            <span>{cancelledDate ? `Cancelled on ${cancelledDate}` : "This bill is cancelled."}</span>
+          <div className="flex flex-wrap items-baseline gap-x-4 border-b border-destructive bg-destructive/8 px-5 py-3 text-destructive md:px-8 print:mt-4 print:border-2 print:bg-transparent print:px-4" role="status">
+            <strong className="text-base">CANCELLED</strong>
+            <span>{cancelledDate ? `Cancelled on ${cancelledDate}. This bill is not valid.` : "This bill is not valid."}</span>
           </div>
         )}
 
-        <div className={styles.billTo}>
-          <div>
-            <p className={styles.eyebrow}>Billed to</p>
-            <h2>
-              <Link href={`/customers/${invoice.customer_id}`}>{invoice.customer}</Link>
-            </h2>
-            {invoice.phone && <div className={styles.mono}>{invoice.phone}</div>}
-            {invoice.address && <address>{invoice.address}</address>}
-          </div>
+        <div className="p-5 md:px-8 print:px-0 print:py-4">
+          <p className="text-xs text-muted-foreground">Billed to</p>
+          <p className="mt-0.5 text-base font-semibold wrap-anywhere">
+            <Link className="underline-offset-4 hover:underline max-md:py-3" href={`/customers/${invoice.customer_id}`}>{invoice.customer}</Link>
+          </p>
+          {invoice.phone && <p className="tabular-nums">{invoice.phone}</p>}
+          {invoice.address && <address className="whitespace-pre-line text-muted-foreground not-italic">{invoice.address}</address>}
         </div>
 
-        <div className={styles.scroll} role="region" aria-label="Bill items" tabIndex={0}>
-          <table className={`ledger ${styles.table}`}>
-            <thead>
-              <tr>
-                <th scope="col">Item</th>
-                <th scope="col" className="num">Qty</th>
-                <th scope="col" className="num">Rate</th>
-                <th scope="col" className="num">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {invoice.lines.map((line) => (
-                <tr key={line.id}>
-                  <td className={styles.lineName}>
-                    <div>{line.name}</div>
-                    {line.heard && <div className={styles.heard}>{line.heard}</div>}
-                  </td>
-                  <td className="num">
-                    {line.qty.toLocaleString("en-IN")}
-                    {line.unit ? ` ${line.unit}` : ""}
-                  </td>
-                  <td className="num mono">{formatMoney(line.unit_price)}</td>
-                  <td className="num mono">{formatMoney(line.line_total)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table label="Bill items" className="border-t">
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col" className="w-12 pl-5 text-right max-sm:hidden md:pl-8 print:pl-0">No.</TableHead>
+              <TableHead scope="col" className="max-sm:pl-5">Item</TableHead>
+              <TableHead scope="col" className="text-right max-sm:hidden">Qty</TableHead>
+              <TableHead scope="col" className="text-right max-sm:hidden">Rate</TableHead>
+              <TableHead scope="col" className="pr-5 text-right md:pr-8 print:pr-0">Amount</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {invoice.lines.map((line, index) => (
+              <TableRow key={line.id}>
+                <TableCell className="pl-5 text-right text-muted-foreground tabular-nums max-sm:hidden md:pl-8 print:py-1.5 print:pl-0">{index + 1}</TableCell>
+                <TableCell className="max-sm:pl-5 print:py-1.5">
+                  <div className="font-medium wrap-anywhere">{line.name}</div>
+                  {/* On a phone there is no room for these two columns. */}
+                  <div className="tabular-nums sm:hidden">{qty(line)} × {formatMoney(line.unit_price)}</div>
+                  {line.heard && <div className="wrap-anywhere text-muted-foreground print:hidden">{line.heard}</div>}
+                </TableCell>
+                <TableCell className="text-right whitespace-nowrap tabular-nums max-sm:hidden print:py-1.5">{qty(line)}</TableCell>
+                <TableCell className="text-right whitespace-nowrap tabular-nums max-sm:hidden print:py-1.5"><Money value={line.unit_price} align /></TableCell>
+                <TableCell className="pr-5 text-right whitespace-nowrap tabular-nums md:pr-8 print:py-1.5 print:pr-0"><Money value={line.line_total} align /></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
 
-        <dl className={styles.totals}>
-          <div className={styles.grandTotal}>
-            <dt>Total</dt>
-            <dd>{formatMoney(invoice.total)}</dd>
-          </div>
+        <dl className="flex items-baseline justify-between gap-6 border-t-2 border-foreground px-5 py-4 text-lg font-semibold break-inside-avoid md:px-8 print:px-0">
+          <dt>Total</dt>
+          <dd className="tabular-nums"><Money value={invoice.total} align /></dd>
         </dl>
       </article>
-    </>
+    </Page>
   );
 }

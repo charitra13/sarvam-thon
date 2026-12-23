@@ -1,31 +1,20 @@
-import Link from "next/link";
-import Nav from "../../components/Nav.js";
-import { logoutAction } from "../login/actions.js";
+import { cookies } from "next/headers";
+import { countCustomersAndItems } from "../../lib/data.js";
+import AppSidebar from "../../components/AppSidebar.js";
+import CommandPalette from "../../components/CommandPalette.js";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
-export default function AppLayout({ children }) {
+export default async function AppLayout({ children }) {
+  const [store, counts] = await Promise.all([cookies(), countCustomersAndItems()]);
   return (
-    <div className="shell">
-      <aside className="binding">
-        <Link href="/" className="brand">
-          <span className="brand__auspice">॥ शुभ लाभ ॥</span>
-          <span className="brand__mark foil">Munshi</span>
-          <span className="brand__sub">har bill, hamesha</span>
-        </Link>
-        <Nav />
-        <div className="binding__foot">
-          <span>Track Desk Stationery</span>
-          <form action={logoutAction}>
-            <button
-              type="submit"
-              className="btn btn--ghost"
-              style={{ color: "rgba(246, 226, 164, .82)", padding: 0, minHeight: "auto", fontSize: "inherit" }}
-            >
-              Sign out
-            </button>
-          </form>
-        </div>
-      </aside>
-      <main className="main">{children}</main>
-    </div>
+    <TooltipProvider delay={150}>
+      <SidebarProvider defaultOpen={store.get("sidebar_state")?.value !== "false"} className="print:block">
+        <CommandPalette>
+          <AppSidebar counts={counts} />
+          <SidebarInset>{children}</SidebarInset>
+        </CommandPalette>
+      </SidebarProvider>
+    </TooltipProvider>
   );
 }

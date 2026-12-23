@@ -2,12 +2,22 @@
 
 import { useId, useMemo, useRef, useState } from "react";
 import { updateItemAction } from "../app/actions.js";
-import { formatMoney } from "./format.js";
-import styles from "./pages.module.css";
+import { Money } from "./Figures.js";
+import AddItemForm from "./AddItemForm.js";
+import Page from "./Page.js";
+import SearchInput from "./SearchInput.js";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 const MAX_VISIBLE = 100;
 
-function ItemRow({ item }) {
+function ItemRow({ item, isPhone }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ name: item.name, unit: item.unit, sell_price: String(item.sell_price) });
   const [pending, setPending] = useState(false);
@@ -50,115 +60,83 @@ function ItemRow({ item }) {
     }
   }
 
+  const stopEdit = () => {
+    setEditing(false);
+    setError("");
+  };
+  const input = (key, label, props) => (
+    <Input
+      form={formId}
+      name={key}
+      aria-label={`${label} ${item.name}`}
+      value={draft[key]}
+      onChange={(event) => setDraft((prev) => ({ ...prev, [key]: event.target.value }))}
+      required
+      disabled={pending}
+      {...props}
+    />
+  );
+  const nameInput = (className) => input("name", "Item name for", { maxLength: 200, className });
+  const unitInput = (className) => input("unit", "Unit for", { maxLength: 30, className });
+  const rateInput = (className) => input("sell_price", "Rate in rupees for", { type: "number", min: "0", step: "0.01", inputMode: "decimal", className });
+  const buttons = (
+    <>
+      <Button type="submit" form={formId} disabled={pending} aria-label={`Save ${item.name}`}>{pending ? "Saving…" : "Save"}</Button>
+      <Button variant="ghost" disabled={pending} onClick={stopEdit}>Cancel</Button>
+    </>
+  );
+  const problem = error && <p className="w-full text-destructive md:max-w-60" role="alert">{error}</p>;
+  const inline = editing && !isPhone;
+
   return (
-    <tr>
-      <td className={`${styles.mono} ${styles.dateCell}`}>{item.sku}</td>
-      <td className={styles.lineName}>
-        {editing ? (
-          <label>
-            <span className={styles.srOnly}>Item name for {item.name}</span>
-            <input
-              className={styles.inlineInput}
-              form={formId}
-              name="name"
-              value={draft.name}
-              onChange={(event) => setDraft((prev) => ({ ...prev, name: event.target.value }))}
-              required
-              maxLength={200}
-              disabled={pending}
-            />
-          </label>
-        ) : item.name}
-      </td>
-      <td>{item.category}</td>
-      <td className={styles.subtle}>
-        {editing ? (
-          <label>
-            <span className={styles.srOnly}>Unit for {item.name}</span>
-            <input
-              className={`${styles.inlineInput} ${styles.inlineUnit}`}
-              form={formId}
-              name="unit"
-              value={draft.unit}
-              onChange={(event) => setDraft((prev) => ({ ...prev, unit: event.target.value }))}
-              required
-              maxLength={30}
-              disabled={pending}
-            />
-          </label>
-        ) : item.unit}
-      </td>
-      <td className="num">
-        {editing ? (
-          <label>
-            <span className={styles.srOnly}>Rate in rupees for {item.name}</span>
-            <input
-              className={`${styles.inlineInput} ${styles.inlineRate}`}
-              form={formId}
-              name="sell_price"
-              type="number"
-              min="0"
-              step="0.01"
-              value={draft.sell_price}
-              onChange={(event) => setDraft((prev) => ({ ...prev, sell_price: event.target.value }))}
-              required
-              disabled={pending}
-              inputMode="decimal"
-            />
-          </label>
-        ) : item.sell_price === 0 ? (
-          <span className={styles.rateMuted}>No rate</span>
+    <TableRow>
+      <TableCell className="pl-5 whitespace-nowrap text-muted-foreground tabular-nums max-md:hidden">{item.sku}</TableCell>
+      <TableCell className="max-md:pl-5">
+        {inline ? nameInput("min-w-60") : <span className="font-medium wrap-anywhere">{item.name}</span>}
+        <div className="text-xs text-muted-foreground md:hidden">{item.sku} · {item.unit}</div>
+      </TableCell>
+      <TableCell className="text-muted-foreground max-md:hidden">{item.category}</TableCell>
+      <TableCell className="text-muted-foreground max-md:hidden">{inline ? unitInput("w-24") : item.unit}</TableCell>
+      <TableCell className="text-right tabular-nums">
+        {inline
+          ? rateInput("ml-auto w-28 text-right")
+          : item.sell_price === 0 ? <span className="text-muted-foreground">No rate</span> : <Money value={item.sell_price} align />}
+      </TableCell>
+      <TableCell className="pr-5">
+        {inline ? (
+          <form id={formId} onSubmit={handleSave} className="flex min-w-36 flex-wrap gap-2">{buttons}{problem}</form>
         ) : (
-          <span className={styles.mono}>{formatMoney(item.sell_price)}</span>
-        )}
-      </td>
-      <td>
-        {editing ? (
-          <form id={formId} onSubmit={handleSave} className={styles.rowActions}>
-            <button className="btn btn--red" type="submit" disabled={pending} aria-label={`Save ${item.name}`}>
-              {pending ? "Saving…" : "Save"}
-            </button>
-            <button
-              className="btn btn--ghost"
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                setEditing(false);
-                setError("");
-              }}
-            >
-              Cancel
-            </button>
-            {error && (
-              <p>
-                <span className={styles.error} role="alert">{error}</span>
-              </p>
-            )}
-          </form>
-        ) : (
-          <div className={styles.rowActions}>
-            <button
-              className="btn btn--ghost"
-              type="button"
-              onClick={startEdit}
-              aria-label={`Edit ${item.name}`}
-            >
-              Edit
-            </button>
-            {saved && (
-              <p aria-live="polite">
-                <span className={styles.success}>Saved</span>
-              </p>
-            )}
+          <div className="-my-1.5 flex items-center justify-end gap-2 max-md:-my-2.5">
+            {saved && <span className="text-muted-foreground" aria-live="polite">Saved</span>}
+            <Button variant="ghost" size="sm" className="-mr-2.5" onClick={startEdit} aria-label={`Edit ${item.name}`}>Edit</Button>
           </div>
         )}
-      </td>
-    </tr>
+        {isPhone && (
+          // From the top, so the keyboard never covers Save.
+          <Sheet open={editing} onOpenChange={(open) => !open && !pending && stopEdit()}>
+            <SheetContent side="top" className="gap-0 rounded-b-lg" showCloseButton={false}>
+              <SheetHeader className="border-b px-4 py-3">
+                <SheetTitle>Edit item</SheetTitle>
+                <SheetDescription>{item.sku}, {item.category}</SheetDescription>
+              </SheetHeader>
+              <form id={formId} onSubmit={handleSave} className="grid grid-cols-2 gap-x-3 gap-y-4 p-4">
+                <label className="col-span-2 grid gap-1.5 font-medium">Name{nameInput()}</label>
+                <label className="grid gap-1.5 font-medium">Unit{unitInput()}</label>
+                <label className="grid gap-1.5 font-medium">Rate (₹){rateInput("text-right")}</label>
+                <div className="col-span-2 flex flex-wrap gap-2">{buttons}{problem}</div>
+              </form>
+            </SheetContent>
+          </Sheet>
+        )}
+      </TableCell>
+    </TableRow>
   );
 }
 
-export default function InventoryTable({ items }) {
-  const [search, setSearch] = useState("");
+export default function InventoryTable({ items, initialSearch }) {
+  const [search, setSearch] = useState(initialSearch);
+  const [adding, setAdding] = useState(false);
+  const isPhone = useIsMobile();
   const [category, setCategory] = useState("");
 
   const categories = useMemo(
@@ -191,93 +169,69 @@ export default function InventoryTable({ items }) {
       ? `Showing ${matches.length.toLocaleString("en-IN")} of ${items.length.toLocaleString("en-IN")} items.`
       : `${items.length.toLocaleString("en-IN")} ${items.length === 1 ? "item" : "items"}.`;
 
+  const clear = () => {
+    setSearch("");
+    setCategory("");
+  };
+
   return (
-    <>
-      <div className={styles.toolbar}>
-        <div className={styles.toolbarControls}>
-          <label className={`field ${styles.search}`}>
-            Search items
-            <input
-              type="search"
+    <Page
+      title="Items"
+      table
+      description={`${items.length.toLocaleString("en-IN")} ${items.length === 1 ? "item" : "items"} in ${categories.length} ${categories.length === 1 ? "category" : "categories"}`}
+      actions={<Button aria-expanded={adding} onClick={() => setAdding((open) => !open)}>{adding ? "Close" : "Add item"}</Button>}
+    >
+      {adding && <AddItemForm categories={categories} />}
+      <section aria-label="Items">
+        <Card className="gap-0 py-0">
+          <div className="flex flex-wrap items-center gap-2.5 border-b px-5 py-4">
+            <SearchInput
+              label="Search items"
               placeholder="Item name, SKU or category"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
+              className="w-full sm:max-w-80"
             />
-          </label>
-          <label className={`field ${styles.selectField}`}>
-            Category
-            <select value={category} onChange={(event) => setCategory(event.target.value)}>
-              <option value="">All categories</option>
+            <NativeSelect aria-label="Category" className="w-full sm:max-w-60" value={category} onChange={(event) => setCategory(event.target.value)}>
+              <NativeSelectOption value="">All categories</NativeSelectOption>
               {categories.map((name) => (
-                <option key={name} value={name}>{name}</option>
+                <NativeSelectOption key={name} value={name}>{name}</NativeSelectOption>
               ))}
-            </select>
-          </label>
-          {isFiltered && (
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => {
-                setSearch("");
-                setCategory("");
-              }}
-            >
-              Clear
-            </button>
+            </NativeSelect>
+            {isFiltered && <Button variant="ghost" onClick={clear}>Clear</Button>}
+            <p className="text-muted-foreground sm:ml-auto" role="status">{statusText}</p>
+          </div>
+          {shown.length ? (
+            <Table label="Item list">
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col" className="pl-5 max-md:hidden">SKU</TableHead>
+                  <TableHead scope="col" className="max-md:pl-5">Item name</TableHead>
+                  <TableHead scope="col" className="max-md:hidden">Category</TableHead>
+                  <TableHead scope="col" className="max-md:hidden">Unit</TableHead>
+                  <TableHead scope="col" className="text-right">Rate</TableHead>
+                  <TableHead scope="col" className="pr-5 text-right">Edit</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((item) => <ItemRow key={item.id} item={item} isPhone={isPhone} />)}
+              </TableBody>
+            </Table>
+          ) : (
+            <Empty className="py-14">
+              <EmptyHeader>
+                <EmptyTitle>{items.length ? "Nothing matches this search" : "No items yet"}</EmptyTitle>
+                <EmptyDescription>{items.length ? "Try another word or clear the filters." : "Add the first item to start billing from the list."}</EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                {items.length
+                  ? <Button variant="outline" onClick={clear}>Clear filters</Button>
+                  : !adding && <Button onClick={() => setAdding(true)}>Add item</Button>}
+              </EmptyContent>
+            </Empty>
           )}
-        </div>
-        <p className={styles.subtle} role="status">{statusText}</p>
-      </div>
-
-      <section className={`sheet ${styles.registerSheet}`} aria-label="Items">
-        <div className={styles.scroll} role="region" aria-label="Item list" tabIndex={0}>
-          <table className={`ledger ${styles.table}`}>
-            <thead>
-              <tr>
-                <th scope="col">SKU</th>
-                <th scope="col">Item name</th>
-                <th scope="col">Category</th>
-                <th scope="col">Unit</th>
-                <th scope="col" className="num">Rate</th>
-                <th scope="col">Edit</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((item) => <ItemRow key={item.id} item={item} />)}
-              {!shown.length && (
-                <tr>
-                  <td colSpan={6}>
-                    <div className={styles.empty}>
-                      {items.length ? (
-                        <>
-                          <h2>Nothing matches this search</h2>
-                          <p>Try another word or clear the filters.</p>
-                          <button
-                            type="button"
-                            className="btn"
-                            onClick={() => {
-                              setSearch("");
-                              setCategory("");
-                            }}
-                          >
-                            Clear filters
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <h2>No items yet</h2>
-                          <p>Add your first item using the form above.</p>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <div className={styles.footer}>Amounts in INR</div>
+        </Card>
       </section>
-    </>
+    </Page>
   );
 }

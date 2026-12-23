@@ -1,18 +1,12 @@
 import { listItems } from "../../../lib/data.js";
 import InventoryTable from "../../../components/InventoryTable.js";
-import AddItemForm from "../../../components/AddItemForm.js";
+import { firstParam } from "../../../components/format.js";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Items · Munshi" };
+export const metadata = { title: "Items" };
 
-export default async function ItemsPage() {
-  const items = await listItems();
-  const categories = [...new Set(items.map((item) => item.category))].sort();
-  return (
-    <>
-      <header className="page-head"><h1>Items</h1></header>
-      <AddItemForm categories={categories} />
-      <InventoryTable items={items} />
-    </>
-  );
+export default async function ItemsPage({ searchParams }) {
+  const [items, params] = await Promise.all([listItems(), searchParams]);
+  const search = firstParam(params?.q);
+  return <InventoryTable key={search} items={items} initialSearch={search} />;
 }

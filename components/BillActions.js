@@ -1,15 +1,42 @@
 "use client";
 
+import { PrinterIcon } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cancelBillAction } from "../app/actions.js";
-import styles from "./pages.module.css";
+import { Button, buttonVariants } from "@/components/ui/button";
 
-export default function BillActions({ billId, isCancelled }) {
+export default function BillActions({ billId, isCancelled, printNow }) {
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const inFlight = useRef(false);
+  const keepRef = useRef(null);
+  const cancelRef = useRef(null);
+  const correctRef = useRef(null);
+  const wasCancelled = useRef(isCancelled);
+
+  // Opened by a Print button in a list. The address loses print=1 so a refresh does not print again.
+  useEffect(() => {
+    if (!printNow || !new URLSearchParams(window.location.search).has("print")) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    window.print();
+  }, [printNow]);
+
+  useEffect(() => {
+    if (confirming) keepRef.current?.focus();
+  }, [confirming]);
+
+  useEffect(() => {
+    if (isCancelled && !wasCancelled.current) correctRef.current?.focus();
+    wasCancelled.current = isCancelled;
+  }, [isCancelled]);
+
+  function closeConfirm() {
+    setConfirming(false);
+    setError("");
+    requestAnimationFrame(() => cancelRef.current?.focus());
+  }
 
   async function handleCancel() {
     // Ref guard blocks rapid double-clicks before React disables the button.
@@ -33,58 +60,48 @@ export default function BillActions({ billId, isCancelled }) {
   }
 
   return (
-    <div className="no-print">
-      <div className={styles.billActions}>
-        <button type="button" className="btn btn--red" onClick={() => window.print()}>
-          Print
-        </button>
+    <>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => window.print()}><PrinterIcon />Print</Button>
         {isCancelled ? (
-          <Link href={`/invoices/new?from=${billId}`} className="btn">
+          <Link ref={correctRef} href={`/invoices/new?from=${billId}`} className={buttonVariants({ variant: "outline" })}>
             Make a corrected bill
           </Link>
         ) : !confirming && (
-          <button
-            type="button"
-            className="btn"
+          <Button
+            ref={cancelRef}
+            variant="outline"
             onClick={() => {
               setError("");
               setConfirming(true);
             }}
           >
             Cancel this bill
-          </button>
+          </Button>
         )}
       </div>
 
       {!isCancelled && confirming && (
-        <div className={styles.confirmBox} role="region" aria-label="Confirm cancelling bill">
-          <p><strong>Cancel this bill?</strong> This cannot be undone.</p>
-          {error && (
-            <p className={styles.error} role="alert">{error}</p>
-          )}
-          <div className={styles.confirmButtons}>
-            <button
-              type="button"
-              className="btn btn--red"
-              disabled={pending}
-              onClick={handleCancel}
-            >
+        <div className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive bg-card px-5 py-4" role="region" aria-label="Confirm cancelling bill" onKeyDown={(event) => event.key === "Escape" && !pending && closeConfirm()}>
+          <div>
+            <p><strong>Cancel this bill?</strong> This cannot be undone.</p>
+            {error && <p className="mt-1 text-destructive" role="alert">{error}</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="destructive" disabled={pending} onClick={handleCancel}>
               {pending ? "Cancelling…" : "Yes, cancel bill"}
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost"
+            </Button>
+            <Button
+              ref={keepRef}
+              variant="outline"
               disabled={pending}
-              onClick={() => {
-                setConfirming(false);
-                setError("");
-              }}
+              onClick={closeConfirm}
             >
               Keep bill
-            </button>
+            </Button>
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { buildIndex } from "../lib/catalog.js";
 import {
+  activeQuestion,
   addLineRow,
   buildBillPayload,
   computeBillSummary,
@@ -11,6 +12,7 @@ import {
   findErrorRowIndex,
   hasDraftConflict,
   isDraftEmpty,
+  nextQuestion,
   normalizeFromBill,
   parseParamId,
   pickRowItem,
@@ -444,6 +446,44 @@ test("a lone 1, 2 or 3 answers the open question, but a line starting with a num
   expect(answerFromText(row, "100 natraj pencil")).toBeNull();
   expect(answerFromText(row, "1 natraj pencil")).toBeNull();
   expect(answerFromText(null, "1")).toBeNull();
+});
+
+test("the newest open question is active while lines are added, and after Save it goes from the top", () => {
+  const pen = [{ id: 1, name: "Pen" }];
+  const row = (key, status, choices = []) => ({ key, status, choices });
+  const rows = [row("1", "sure"), row("2", "ask", pen), row("3", "none"), row("4", "ask", pen), row("5", "ask", pen), row("6", "once")];
+  const active = (list, guide) => activeQuestion(list, guide)?.key ?? null;
+  const answer = (list, key) => list.map((r) => (r.key === key ? row(key, "sure") : r));
+
+  // Adding lines: the newest question a number can answer, skipping one whose item search is open.
+  expect(active(rows)).toBe("5");
+  expect(active(rows, { pickerKey: "5" })).toBe("4");
+
+  // Save points to a line, and that line stays active until it is answered.
+  expect(active(rows, { guideKey: "2" })).toBe("2");
+  expect(active(rows, { guideKey: "4" })).toBe("4");
+  // Its item search being open must not hand the number keys to another line.
+  expect(active(rows, { guideKey: "2", pickerKey: "2" })).toBe("2");
+
+  // Once answered, the next one is the first still open from the top, also when a number cannot answer it.
+  let left = answer(rows, "2");
+  expect(active(left, { guideKey: "2" })).toBe("3");
+  left = answer(left, "3");
+  expect(active(left, { guideKey: "2" })).toBe("4");
+  left = answer(answer(left, "4"), "5");
+  expect(active(left, { guideKey: "2" })).toBeNull();
+  expect(active(left)).toBeNull();
+  // A removed line, or Save with nothing pointed to yet, also starts from the top.
+  expect(active(rows, { guideKey: "gone" })).toBe("2");
+});
+
+test("stepping through open questions goes down the bill and starts again at the top", () => {
+  const rows = ["sure", "ask", "once", "none", "ask"].map((status, i) => ({ key: String(i + 1), status, choices: [] }));
+  expect(nextQuestion(rows, null).key).toBe("2");
+  expect(nextQuestion(rows, "2").key).toBe("4");
+  expect(nextQuestion(rows, "4").key).toBe("5");
+  expect(nextQuestion(rows, "5").key).toBe("2");
+  expect(nextQuestion([{ key: "1", status: "sure", choices: [] }], null)).toBeNull();
 });
 
 test("a one-off item does not keep the saved rate of the item it replaced", () => {

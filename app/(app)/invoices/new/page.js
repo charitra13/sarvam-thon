@@ -1,9 +1,10 @@
 import { getBill, listAliases, listCustomers, listItems } from "../../../../lib/data.js";
 import { normalizeFromBill, parseParamId } from "../../../../lib/draft.js";
 import BillForm from "../../../../components/BillForm.js";
+import Page from "../../../../components/Page.js";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "New bill · Munshi" };
+export const metadata = { title: "New bill" };
 
 function todayKolkata() {
   return new Intl.DateTimeFormat("en-CA", {
@@ -36,10 +37,7 @@ export default async function NewBillPage({ searchParams }) {
   const fromBill = normalizeFromBill(rawFromBill);
 
   return (
-    <>
-      <header className="page-head">
-        <h1>New bill</h1>
-      </header>
+    <Page title="New bill" description="Type each line the way you would say it, then press Enter." className="max-w-6xl">
       <BillForm
         items={items}
         categories={categories}
@@ -49,6 +47,6 @@ export default async function NewBillPage({ searchParams }) {
         fromBill={fromBill}
         defaultDate={todayKolkata()}
       />
-    </>
+    </Page>
   );
 }

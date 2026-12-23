@@ -4,7 +4,10 @@ import {
   billSearchHref,
   firstParam,
   formatBillDate,
+  formatChange,
+  formatDays,
   formatMoney,
+  formatMoneyShort,
   formatTimestampDate,
   parseBillSearchParams,
 } from "../components/format.js";
@@ -95,5 +98,47 @@ describe("query params and bill labels", () => {
     expect(billLabel({ id: 42, invoice_no: " A-101 " })).toBe("A-101");
     expect(billLabel({ id: 42, invoice_no: "   " })).toBe("Bill 42");
     expect(billLabel({ id: 42, invoice_no: null })).toBe("Bill 42");
+  });
+});
+
+describe("formatDays", () => {
+  test("shortens a run of days to what is needed to read it", () => {
+    expect(formatDays("2026-12-01", "2026-12-23")).toBe("1–23 Dec 2026");
+    expect(formatDays("2026-12-01", "2026-12-01")).toBe("1 Dec 2026");
+    expect(formatDays("2026-11-24", "2026-12-23")).toBe("24 Nov – 23 Dec 2026");
+    expect(formatDays("2025-12-28", "2026-01-03")).toBe("28 Dec 2025 – 3 Jan 2026");
+    expect(formatDays("2026-02-01", "2026-02-28")).toBe("Feb 2026");
+    expect(formatDays("2028-02-01", "2028-02-28")).toBe("1–28 Feb 2028");
+  });
+});
+
+describe("formatChange", () => {
+  test("gives the change against an earlier figure, and nothing when there is no figure to compare with", () => {
+    expect(formatChange(129.5, 100)).toEqual({ text: "+29.5%", direction: "up" });
+    expect(formatChange(88, 100)).toEqual({ text: "−12%", direction: "down" });
+    expect(formatChange(100, 100)).toEqual({ text: "0%", direction: "same" });
+    expect(formatChange(100.0001, 100)).toEqual({ text: "0%", direction: "same" });
+    expect(formatChange(0, 100)).toEqual({ text: "−100%", direction: "down" });
+    expect(formatChange(1234567, 100)).toEqual({ text: "+12,34,467%", direction: "up" });
+    expect(formatChange(100, 0)).toBeNull();
+    expect(formatChange(0, 0)).toBeNull();
+  });
+});
+
+describe("formatMoneyShort", () => {
+  test("uses thousands, lakh and crore for chart axes", () => {
+    expect([0, 0.5, 750, 1500, 75000, 100000, 225000, 10000000, 22500000, 20000000000].map(formatMoneyShort))
+      .toEqual(["₹0", "₹0.5", "₹750", "₹1.5K", "₹75K", "₹1L", "₹2.25L", "₹1Cr", "₹2.25Cr", "₹2,000Cr"]);
+  });
+});
+
+describe("exact item filters in the address", () => {
+  test("are read, count as a filter, and survive paging", () => {
+    expect(parseBillSearchParams({ item: ["12", "13"], from: "2026-12-01" }))
+      .toEqual({ q: "", from: "2026-12-01", to: "", page: 1, hasFilters: true, item: "12" });
+    expect(parseBillSearchParams({ one_off: " Gift wrap ", item: "x" }))
+      .toEqual({ q: "", from: "", to: "", page: 1, hasFilters: true, one_off: "Gift wrap" });
+    expect(billSearchHref("/invoices", { item: "12", from: "2026-12-01", page: 2 })).toBe("/invoices?item=12&from=2026-12-01&page=2");
+    expect(billSearchHref("/invoices", { one_off: "Gift & wrap" })).toBe("/invoices?one_off=Gift+%26+wrap");
   });
 });

@@ -57,11 +57,15 @@ export function parseBillSearchParams(searchParams = {}) {
   const to = firstParam(sp.to).trim();
   const rawPage = firstParam(sp.page).trim();
   const page = /^\d+$/.test(rawPage) && Number(rawPage) >= 1 ? Number(rawPage) : 1;
-  return { q, from, to, page, hasFilters: Boolean(q || from || to) };
+  const item = /^\d+$/.test(firstParam(sp.item)) ? firstParam(sp.item) : undefined;
+  const one_off = firstParam(sp.one_off).trim() || undefined;
+  return { q, from, to, page, item, one_off, hasFilters: Boolean(q || from || to || item || one_off) };
 }
 
-export function billSearchHref(basePath, { q = "", from = "", to = "", page = 1 } = {}) {
+export function billSearchHref(basePath, { q = "", from = "", to = "", page = 1, item, one_off } = {}) {
   const params = new URLSearchParams();
+  if (item) params.set("item", item);
+  if (one_off) params.set("one_off", one_off);
   if (q) params.set("q", q);
   if (from) params.set("from", from);
   if (to) params.set("to", to);
@@ -73,4 +77,27 @@ export function billSearchHref(basePath, { q = "", from = "", to = "", page = 1 
 export function billLabel(bill) {
   const number = typeof bill?.invoice_no === "string" ? bill.invoice_no.trim() : "";
   return number || `Bill ${bill.id}`;
+}
+
+// "1–23 Dec 2026", or just "Dec 2026" for a whole month.
+export function formatDays(from, to) {
+  const [day, month, year] = formatBillDate(from).split(" ");
+  const end = formatBillDate(to);
+  if (from === to) return end;
+  if (from.slice(0, 7) !== to.slice(0, 7)) return `${day} ${month}${from.slice(0, 4) === to.slice(0, 4) ? "" : ` ${year}`} – ${end}`;
+  const lastDay = new Date(Date.UTC(Number(to.slice(0, 4)), Number(to.slice(5, 7)), 0)).getUTCDate();
+  return day === "1" && Number(to.slice(8)) === lastDay ? `${month} ${year}` : `${day}–${end}`;
+}
+
+export function formatChange(now, before) {
+  if (!before) return null;
+  const exact = (now / before - 1) * 100;
+  const percent = Math.abs(exact) < 1000 ? Math.round(exact * 10) / 10 : Math.round(exact);
+  if (percent === 0) return { text: "0%", direction: "same" };
+  return { text: `${percent > 0 ? "+" : "−"}${Math.abs(percent).toLocaleString("en-IN")}%`, direction: percent > 0 ? "up" : "down" };
+}
+
+export function formatMoneyShort(value) {
+  const [size, unit] = [[1e7, "Cr"], [1e5, "L"], [1e3, "K"]].find(([limit]) => value >= limit) ?? [1, ""];
+  return `₹${Number((value / size).toFixed(2)).toLocaleString("en-IN")}${unit}`;
 }

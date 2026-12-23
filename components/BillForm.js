@@ -1,12 +1,13 @@
 "use client";
 
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { addCustomerAction, addItemAction, saveBillAction } from "../app/actions.js";
-import { lineTotal, validateBill } from "../lib/bill.js";
-import { buildIndex, findCandidates } from "../lib/catalog.js";
+import { addCustomerAction, saveBillAction } from "../app/actions.js";
+import { validateBill } from "../lib/bill.js";
+import { buildIndex } from "../lib/catalog.js";
 import {
   DRAFT_KEY,
+  activeQuestion,
   addLineRow,
   answerFromText,
   buildBillPayload,
@@ -18,16 +19,24 @@ import {
   findErrorRowIndex,
   hasDraftConflict,
   isDraftEmpty,
+  nextQuestion,
   pickRowItem,
   removeRow,
   restoreDraft,
   serializeDraft,
   markRowOnce,
 } from "../lib/draft.js";
-import { formatBillDate, formatMoney } from "./format.js";
-import styles from "./BillForm.module.css";
+import BillRow, { rowGrid } from "./BillRow.js";
+import { normText, preventEnterSave } from "./RowPicker.js";
+import { Money } from "./Figures.js";
+import { formatBillDate } from "./format.js";
+import { useActiveInView } from "./useActiveInView.js";
+import { cn } from "@/lib/utils";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 
-const normText = (value) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const digitsOnly = (value) => String(value ?? "").replace(/\D+/g, "");
 
 function makeUuid() {
@@ -76,14 +85,6 @@ function clearStoredDraft() {
   }
 }
 
-function stopWheel(e) {
-  e.currentTarget.blur();
-}
-
-function preventEnterSave(e) {
-  if (e.key === "Enter") e.preventDefault();
-}
-
 function mergeById(base, extra) {
   if (!extra.length) return base;
   const seen = new Map();
@@ -91,488 +92,6 @@ function mergeById(base, extra) {
   for (const item of extra) seen.set(item.id, item);
   return [...seen.values()];
 }
-
-function RowPicker({
-  row,
-  rowIndex,
-  allItems,
-  categories,
-  index,
-  autoFocusSearch,
-  onPickItem,
-  onUseOnce,
-  onCreateItem,
-  onCancel,
-}) {
-  const [query, setQuery] = useState("");
-  const [activeIdx, setActiveIdx] = useState(-1);
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [itemName, setItemName] = useState(row.name || row.heard || "");
-  const [itemCategory, setItemCategory] = useState(categories[0] || "Uncategorized");
-  const [itemUnit, setItemUnit] = useState(row.unit || "pc");
-  const [itemRate, setItemRate] = useState(row.unit_price != null ? String(row.unit_price) : "");
-  const [itemError, setItemError] = useState("");
-  const [itemSaving, setItemSaving] = useState(false);
-  const [onceName, setOnceName] = useState(row.name || row.heard || "");
-  const searchRef = useRef(null);
-
-  useEffect(() => {
-    if (autoFocusSearch) searchRef.current?.focus();
-  }, [autoFocusSearch]);
-
-  const matches = useMemo(() => {
-    const q = normText(query);
-    if (!q) {
-      return findCandidates(index, row.name || row.heard || "").candidates.map((c) => c.item);
-    }
-    const terms = q.split(" ");
-    const direct = [];
-    for (const item of allItems) {
-      const hay = item.name.toLowerCase();
-      if (terms.every((t) => hay.includes(t))) {
-        direct.push(item);
-        if (direct.length >= 25) break;
-      }
-    }
-    if (direct.length > 0) return direct;
-    return findCandidates(index, query).candidates.map((c) => c.item);
-  }, [query, allItems, index, row.name, row.heard]);
-
-  // With nothing typed, Enter must not pick an item by accident.
-  useEffect(() => {
-    setActiveIdx(query.trim() ? 0 : -1);
-  }, [query]);
-
-  async function handleAddItemSubmit(e) {
-    e.preventDefault();
-    if (itemSaving) return;
-    setItemError("");
-    const fd = new FormData();
-    fd.set("name", itemName);
-    fd.set("category", itemCategory);
-    fd.set("unit", itemUnit);
-    fd.set("sell_price", itemRate);
-
-    setItemSaving(true);
-    try {
-      const result = await addItemAction(null, fd);
-      if (result?.error) {
-        setItemError(result.error);
-        return;
-      }
-      if (result?.ok && result.item) {
-        onCreateItem(row.key, result.item);
-      } else {
-        setItemError("Could not add the item.");
-      }
-    } catch {
-      setItemError("Could not reach the server. Check your connection or sign in, then try again.");
-    } finally {
-      setItemSaving(false);
-    }
-  }
-
-  function handleSearchKeyDown(e) {
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      if (matches.length) setActiveIdx((prev) => (prev + 1) % matches.length);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      if (matches.length) setActiveIdx((prev) => (prev <= 0 ? matches.length : prev) - 1);
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      const picked = matches[activeIdx];
-      if (picked) onPickItem(row.key, picked);
-    } else if (e.key === "Escape" && row.status !== "none") {
-      e.preventDefault();
-      onCancel(row.key);
-    }
-  }
-
-  return (
-    <div className={styles.pickerBox} role="region" aria-label={`Choose item for line ${rowIndex + 1}`}>
-      <div>
-        <label className="field">
-          Search all items
-          <input
-            ref={searchRef}
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={handleSearchKeyDown}
-            placeholder="Type item name to search"
-            autoComplete="off"
-          />
-        </label>
-        {matches.length > 0 ? (
-          <ul className={styles.pickerResults} aria-label={`Matching items for line ${rowIndex + 1}`}>
-            {matches.map((item, i) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  className={`${styles.pickerItemBtn} ${i === activeIdx ? styles.pickerItemBtnActive : ""}`}
-                  onClick={() => onPickItem(row.key, item)}
-                >
-                  <span>{item.name}</span>
-                  <span className={styles.choiceMeta}>
-                    {item.unit} · {Number(item.sell_price) > 0 ? formatMoney(Number(item.sell_price)) : "no rate"}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className={styles.optionEmpty}>{query.trim() ? "No matching items." : "Nothing similar found. Search, or add it below."}</p>
-        )}
-      </div>
-
-      <div className={styles.pickerDivider}>
-        <div className={styles.inlineActions}>
-          <button
-            type="button"
-            className={`btn ${styles.smallBtn}`}
-            aria-expanded={showAddForm}
-            onClick={() => setShowAddForm((open) => !open)}
-          >
-            {showAddForm ? "Hide new item form" : "Add as a new item"}
-          </button>
-          {row.status !== "none" && (
-            <button type="button" className={`btn btn--ghost ${styles.smallBtn}`} onClick={() => onCancel(row.key)}>
-              Cancel
-            </button>
-          )}
-        </div>
-
-        {showAddForm && (
-          <form onSubmit={handleAddItemSubmit} className={styles.inlinePanel}>
-            <p className={styles.inlinePanelTitle}>Add as a new item</p>
-            <div className={styles.inlineFormGrid}>
-              <label className="field">
-                Item name
-                <input
-                  name="name"
-                  value={itemName}
-                  onChange={(e) => setItemName(e.target.value)}
-                  required
-                  maxLength={200}
-                  disabled={itemSaving}
-                />
-              </label>
-              <label className="field">
-                Category
-                <select
-                  name="category"
-                  value={itemCategory}
-                  onChange={(e) => setItemCategory(e.target.value)}
-                  disabled={itemSaving}
-                >
-                  {categories.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
-                  {!categories.length && <option value="Uncategorized">Uncategorized</option>}
-                </select>
-              </label>
-              <label className="field">
-                Unit
-                <input
-                  name="unit"
-                  value={itemUnit}
-                  onChange={(e) => setItemUnit(e.target.value)}
-                  required
-                  maxLength={30}
-                  disabled={itemSaving}
-                />
-              </label>
-              <label className="field">
-                Rate (₹)
-                <input
-                  name="sell_price"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  inputMode="decimal"
-                  value={itemRate}
-                  onChange={(e) => setItemRate(e.target.value)}
-                  onWheel={stopWheel}
-                  required
-                  disabled={itemSaving}
-                />
-              </label>
-            </div>
-            {itemError && <div className="error" role="alert">{itemError}</div>}
-            <div className={styles.inlineActions}>
-              <button type="submit" className={`btn btn--red ${styles.smallBtn}`} disabled={itemSaving}>
-                {itemSaving ? "Adding…" : "Save new item"}
-              </button>
-              <button type="button" className={`btn btn--ghost ${styles.smallBtn}`} onClick={() => setShowAddForm(false)} disabled={itemSaving}>
-                Close
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
-
-      <div className={styles.pickerDivider}>
-        <div className={styles.onceRow}>
-          <label className={`field ${styles.onceInputWrap}`}>
-            Name for this bill only
-            <input
-              type="text"
-              value={onceName}
-              onChange={(e) => setOnceName(e.target.value)}
-              onKeyDown={preventEnterSave}
-              maxLength={200}
-              placeholder="Item name"
-            />
-          </label>
-          <button
-            type="button"
-            className={`btn ${styles.smallBtn}`}
-            disabled={!onceName.trim()}
-            onClick={() => onUseOnce(row.key, onceName)}
-          >
-            Use on this bill only
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const BillRow = memo(function BillRow({
-  row,
-  rowIndex,
-  isShortcutTarget,
-  hasSaveError,
-  saveErrorText,
-  pickerOpen,
-  pickerAutoFocus,
-  allItems,
-  categories,
-  index,
-  onTogglePicker,
-  onQtyChange,
-  onUnitChange,
-  onRateChange,
-  onPickItem,
-  onUseOnce,
-  onCreateItem,
-  onRemove,
-  registerRowEl,
-}) {
-  const [qtyText, setQtyText] = useState(row.qty == null ? "" : String(row.qty));
-  const [rateText, setRateText] = useState(row.unit_price == null ? "" : String(row.unit_price));
-  const qtyFocusedRef = useRef(false);
-  const rateFocusedRef = useRef(false);
-  const qtyInputRef = useRef(null);
-  const rateInputRef = useRef(null);
-  const rowElRef = useRef(null);
-
-  useEffect(() => {
-    registerRowEl(row.key, {
-      el: rowElRef.current,
-      qtyInput: qtyInputRef.current,
-      rateInput: rateInputRef.current,
-    });
-    return () => registerRowEl(row.key, null);
-  }, [row.key, registerRowEl]);
-
-  useEffect(() => {
-    if (!qtyFocusedRef.current) setQtyText(row.qty == null ? "" : String(row.qty));
-  }, [row.qty]);
-
-  useEffect(() => {
-    if (!rateFocusedRef.current) setRateText(row.unit_price == null ? "" : String(row.unit_price));
-  }, [row.unit_price]);
-
-  const amount = lineTotal(row);
-  const needsQty = row.qty == null;
-  const needsRate = row.unit_price == null;
-  const showPicker = row.status === "none" || pickerOpen;
-  const showAskChoices = row.status === "ask" && !pickerOpen;
-
-  const rowClasses = [
-    styles.row,
-    row.status === "ask" ? styles.rowAsk : "",
-    row.status === "none" ? styles.rowNone : "",
-    row.status === "once" ? styles.rowOnce : "",
-    hasSaveError ? styles.rowError : "",
-  ].filter(Boolean).join(" ");
-
-  const lineTitle = row.name || row.heard || "Unnamed line";
-
-  return (
-    <li ref={rowElRef} className={rowClasses} data-row-index={rowIndex}>
-      <div className={styles.rowMain}>
-        <div className={styles.rowNum}>{rowIndex + 1}</div>
-
-        <div className={styles.rowItem}>
-          <div className={styles.rowTitleLine}>
-            <span className={styles.mobileRowNum}>#{rowIndex + 1}</span>
-            <span className={styles.rowName}>{lineTitle}</span>
-            {row.status === "ask" && <span className={`${styles.badge} ${styles.badgeAsk}`}>Needs answer</span>}
-            {row.status === "none" && <span className={`${styles.badge} ${styles.badgeNone}`}>No match</span>}
-            {row.status === "once" && <span className={`${styles.badge} ${styles.badgeOnce}`}>This bill only</span>}
-          </div>
-          <div className={styles.rowMetaLine}>
-            {row.heard && <span className={styles.heard}>Typed: {row.heard}</span>}
-            {(row.status === "sure" || row.status === "once") && !pickerOpen && (
-              <button
-                type="button"
-                className={`btn btn--ghost ${styles.smallBtn}`}
-                onClick={() => onTogglePicker(row.key, true)}
-              >
-                Change item
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className={styles.cell}>
-          <label className={styles.cellLabel} htmlFor={`qty-${row.key}`}>Qty</label>
-          <input
-            ref={qtyInputRef}
-            id={`qty-${row.key}`}
-            className={`input ${styles.numInput} ${needsQty ? styles.inputNeeded : ""}`}
-            type="number"
-            min="1"
-            step="1"
-            inputMode="numeric"
-            aria-label={`Quantity for line ${rowIndex + 1}`}
-            aria-invalid={needsQty || undefined}
-            placeholder="Qty"
-            value={qtyText}
-            onFocus={() => { qtyFocusedRef.current = true; }}
-            onBlur={() => {
-              qtyFocusedRef.current = false;
-              setQtyText(row.qty == null ? "" : String(row.qty));
-            }}
-            onChange={(e) => {
-              setQtyText(e.target.value);
-              onQtyChange(row.key, e.target.value);
-            }}
-            onWheel={stopWheel}
-            onKeyDown={preventEnterSave}
-          />
-          {needsQty && <span className={styles.needMark}>Enter qty</span>}
-        </div>
-
-        <div className={styles.cell}>
-          <label className={styles.cellLabel} htmlFor={`unit-${row.key}`}>Unit</label>
-          <input
-            id={`unit-${row.key}`}
-            className="input"
-            type="text"
-            maxLength={30}
-            aria-label={`Unit for line ${rowIndex + 1}`}
-            placeholder="Unit"
-            value={row.unit ?? ""}
-            onChange={(e) => onUnitChange(row.key, e.target.value)}
-            onKeyDown={preventEnterSave}
-          />
-        </div>
-
-        <div className={styles.cell}>
-          <label className={styles.cellLabel} htmlFor={`rate-${row.key}`}>Rate (₹)</label>
-          <input
-            ref={rateInputRef}
-            id={`rate-${row.key}`}
-            className={`input ${styles.numInput} ${needsRate ? styles.inputNeeded : ""}`}
-            type="number"
-            min="0"
-            step="0.01"
-            inputMode="decimal"
-            aria-label={`Rate for line ${rowIndex + 1}`}
-            aria-invalid={needsRate || undefined}
-            placeholder="Rate"
-            value={rateText}
-            onFocus={() => { rateFocusedRef.current = true; }}
-            onBlur={() => {
-              rateFocusedRef.current = false;
-              setRateText(row.unit_price == null ? "" : String(row.unit_price));
-            }}
-            onChange={(e) => {
-              setRateText(e.target.value);
-              onRateChange(row.key, e.target.value);
-            }}
-            onWheel={stopWheel}
-            onKeyDown={preventEnterSave}
-          />
-          {row.rate_from === "saved" && <span className={styles.savedMark}>saved rate</span>}
-          {needsRate && <span className={styles.needMark}>Enter rate</span>}
-        </div>
-
-        <div className={styles.amount}>
-          <span className={styles.amountLabel}>Amount</span>
-          <span>{amount !== null ? formatMoney(amount) : "—"}</span>
-        </div>
-
-        <button
-          type="button"
-          className={styles.removeBtn}
-          aria-label={`Remove line ${rowIndex + 1}: ${lineTitle}`}
-          onClick={() => onRemove(row.key)}
-        >
-          ×
-        </button>
-      </div>
-
-      {hasSaveError && saveErrorText && (
-        <div className={styles.rowErrorMsg} role="alert">{saveErrorText}</div>
-      )}
-
-      {showAskChoices && (
-        <div className={styles.askBox} role="group" aria-label={`Choices for line ${rowIndex + 1}`}>
-          <div className={styles.askHead}>
-            <span>Did you mean</span>
-            {isShortcutTarget && (
-              <span className={styles.askHint}>Type 1–{row.choices.length} below and press Enter</span>
-            )}
-          </div>
-          <div className={styles.choices}>
-            {row.choices.map((choice, idx) => (
-              <button
-                key={choice.id}
-                type="button"
-                className={styles.choiceBtn}
-                onClick={() => onPickItem(row.key, choice)}
-              >
-                {isShortcutTarget && <span className={styles.keyCap} aria-hidden="true">{idx + 1}</span>}
-                <span>{choice.name}</span>
-                <span className={styles.choiceMeta}>
-                  {choice.unit} · {Number(choice.sell_price) > 0 ? formatMoney(Number(choice.sell_price)) : "no rate"}
-                </span>
-              </button>
-            ))}
-            <button
-              type="button"
-              className={`btn btn--ghost ${styles.smallBtn}`}
-              onClick={() => onTogglePicker(row.key, true)}
-            >
-              Something else
-            </button>
-          </div>
-        </div>
-      )}
-
-      {showPicker && (
-        <RowPicker
-          row={row}
-          rowIndex={rowIndex}
-          allItems={allItems}
-          categories={categories}
-          index={index}
-          autoFocusSearch={pickerAutoFocus}
-          onPickItem={onPickItem}
-          onUseOnce={onUseOnce}
-          onCreateItem={onCreateItem}
-          onCancel={(key) => onTogglePicker(key, false)}
-        />
-      )}
-    </li>
-  );
-});
 
 export default function BillForm({
   items: initialItems,
@@ -632,6 +151,7 @@ export default function BillForm({
 
   const [lineText, setLineText] = useState("");
   const [pickerState, setPickerState] = useState({ key: null, autoFocus: false });
+  const [guideKey, setGuideKey] = useState(null);
   const [announcement, setAnnouncement] = useState("");
   const [saveError, setSaveError] = useState("");
   const [errorRowIdx, setErrorRowIdx] = useState(null);
@@ -650,6 +170,9 @@ export default function BillForm({
   const billNoRef = useRef(null);
   const lineInputRef = useRef(null);
   const rowRefs = useRef(new Map());
+  const dockRef = useRef(null);
+  const lastQuestionRef = useRef(null);
+  const customerListRef = useActiveInView(activeCustomerIdx, customerQuery);
 
   const announce = useCallback((message) => {
     announceSeqRef.current += 1;
@@ -706,6 +229,19 @@ export default function BillForm({
     writeStoredDraft(draft);
   }, [draft]);
 
+  // The bar with the line box sticks to the bottom, so scrolling must stop short of it.
+  useEffect(() => {
+    const root = document.documentElement;
+    const watch = new ResizeObserver(([entry]) => {
+      root.style.scrollPaddingBottom = `${Math.ceil(entry.target.offsetHeight) + 16}px`;
+    });
+    watch.observe(dockRef.current);
+    return () => {
+      watch.disconnect();
+      root.style.scrollPaddingBottom = "";
+    };
+  }, []);
+
   const selectedCustomer = draft.customer_id != null ? customersById.get(draft.customer_id) ?? null : null;
   const showCustomerInput = !selectedCustomer || editingCustomer;
 
@@ -737,17 +273,19 @@ export default function BillForm({
     setActiveCustomerIdx(0);
   }, [customerQuery]);
 
-  const activeAskRow = useMemo(() => {
-    for (let i = draft.rows.length - 1; i >= 0; i--) {
-      const r = draft.rows[i];
-      if (r.status === "ask" && r.choices.length > 0 && pickerState.key !== r.key) {
-        return r;
-      }
-    }
-    return null;
-  }, [draft.rows, pickerState.key]);
+  const question = activeQuestion(draft.rows, { guideKey, pickerKey: pickerState.key });
+  const questionKey = question?.key ?? null;
+  // What a lone 1, 2 or 3 would answer. A line that is being searched by hand waits for that.
+  const answerable = question?.choices.length && pickerState.key !== questionKey ? question : null;
+  const answerableIdx = draft.rows.indexOf(answerable);
 
   const summary = useMemo(() => computeBillSummary(draft.rows), [draft.rows]);
+
+  // After an answer the next question can be anywhere on a long bill.
+  useEffect(() => {
+    if (lastQuestionRef.current && questionKey) rowRefs.current.get(questionKey)?.el?.scrollIntoView({ block: "nearest" });
+    lastQuestionRef.current = questionKey;
+  }, [questionKey]);
 
   const focusLineBox = useCallback(() => {
     requestAnimationFrame(() => lineInputRef.current?.focus());
@@ -862,6 +400,7 @@ export default function BillForm({
     if (!added) return null;
 
     setDraft((prev) => ({ ...prev, rows: [...prev.rows, added] }));
+    setGuideKey(null);
     setSaveError("");
     setErrorRowIdx(null);
 
@@ -956,8 +495,8 @@ export default function BillForm({
   }, [announce]);
 
   function submitLine() {
-    const answer = answerFromText(activeAskRow, lineText);
-    if (answer) handlePickItem(activeAskRow.key, answer);
+    const answer = answerFromText(answerable, lineText);
+    if (answer) handlePickItem(answerable.key, answer);
     else addLine(lineText);
     setLineText("");
     lineInputRef.current?.focus();
@@ -980,6 +519,7 @@ export default function BillForm({
     setCustomerQuery("");
     setLineText("");
     setPickerState({ key: null, autoFocus: false });
+    setGuideKey(null);
     setSaveError("");
     setErrorRowIdx(null);
     announce("Started a new empty bill.");
@@ -998,6 +538,7 @@ export default function BillForm({
     setShowAddCustomer(false);
     setCustomerQuery("");
     setPickerState({ key: null, autoFocus: false });
+    setGuideKey(null);
     setSaveError("");
     setErrorRowIdx(null);
     if (conflict === "customer") focusLineBox();
@@ -1011,10 +552,20 @@ export default function BillForm({
     if (!handle) return;
     handle.el?.scrollIntoView({ block: "center" });
     if (message.includes("pick an item")) {
-      const target = handle.el?.querySelector(`.${styles.choiceBtn}, input[type="search"]`);
+      const target = handle.el?.querySelector("[data-choice], input[type=\"search\"]");
       target?.focus();
     } else if (message.includes("quantity")) handle.qtyInput?.focus();
     else if (message.includes("rate")) handle.rateInput?.focus();
+  }
+
+  function goToNextQuestion() {
+    const next = nextQuestion(draft.rows, guideKey === null ? null : questionKey);
+    if (!next) return;
+    setGuideKey(next.key);
+    const el = rowRefs.current.get(next.key)?.el;
+    el?.scrollIntoView({ block: "nearest" });
+    // The line box takes the number; a line without choices has its own search.
+    (next.choices.length && pickerState.key !== next.key ? lineInputRef.current : el?.querySelector('input[type="search"]'))?.focus({ preventScroll: true });
   }
 
   async function handleSave(newSaveKey) {
@@ -1029,8 +580,11 @@ export default function BillForm({
       return;
     }
 
-    const unresolvedIdx = draft.rows.findIndex((r) => r.status === "ask" || r.status === "none");
-    if (unresolvedIdx >= 0) {
+    // Any key makes it start from the top when Save has not pointed to a line yet.
+    const unresolved = activeQuestion(draft.rows, { guideKey: guideKey ?? "" });
+    if (unresolved) {
+      const unresolvedIdx = draft.rows.indexOf(unresolved);
+      setGuideKey(unresolved.key);
       const msg = `Line ${unresolvedIdx + 1}: pick an item or use it on this bill only.`;
       setSaveError(msg);
       focusRowProblem(unresolvedIdx, msg);
@@ -1100,77 +654,73 @@ export default function BillForm({
     : undefined;
   const conflictCustomer = initialCustomerId != null ? customersById.get(initialCustomerId) : null;
   const canStartOver = ready && !isDraftEmpty(draft);
-  const countParts = [`${summary.lineCount} ${summary.lineCount === 1 ? "line" : "lines"}`];
-  if (summary.unresolvedCount > 0) {
-    countParts.push(`${summary.unresolvedCount} need ${summary.unresolvedCount === 1 ? "an answer" : "answers"}`);
-  }
-  if (summary.incompleteCount > 0) {
-    countParts.push(`${summary.incompleteCount} missing qty/rate`);
-  }
+  const unfinished = summary.unresolvedCount > 0 || summary.incompleteCount > 0;
+
+  const banner = "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand/40 bg-brand/6 px-5 py-3.5";
+  const alertBox = "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/50 bg-destructive/8 px-3 py-2 font-medium text-destructive";
+  const option = "flex min-h-9 cursor-pointer flex-wrap items-baseline justify-between gap-x-3 rounded-md px-3 py-2 max-md:min-h-10";
 
   return (
-    <div className={styles.wrap}>
-      <div className={styles.srOnly} aria-live="polite" aria-atomic="true">
+    <div className="@container/bill flex flex-col gap-4">
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
       {conflict && (
-        <div className={styles.banner} role="region" aria-label="Unfinished bill">
+        <div className={banner} role="region" aria-label="Unfinished bill">
           <span>
             {conflict === "from" && fromBill
               ? `You have an unfinished bill. Keep it, or start a corrected copy of bill ${fromBill.label}?`
               : `You have an unfinished bill. Keep it, or start a new bill for ${conflictCustomer?.name ?? "this customer"}?`}
           </span>
-          <div className={styles.bannerActions}>
-            <button type="button" className="btn" onClick={() => setConflict(null)}>
-              Keep unfinished bill
-            </button>
-            <button type="button" className="btn btn--red" onClick={handleAcceptConflict}>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setConflict(null)}>Keep unfinished bill</Button>
+            <Button onClick={handleAcceptConflict}>
               {conflict === "from" ? "Start corrected copy" : "Start new bill"}
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
       {!conflict && restoredBanner && (
-        <div className={styles.banner} role="region" aria-label="Restored bill">
+        <div className={banner} role="region" aria-label="Restored bill">
           <span>
             Restored your unfinished bill.
             {draft.invoice_date !== defaultDate && ` Its date is ${formatBillDate(draft.invoice_date) || "empty"}.`}
           </span>
-          <div className={styles.bannerActions}>
+          <div className="flex flex-wrap items-center gap-2">
             {draft.invoice_date !== defaultDate && (
-              <button type="button" className="btn" onClick={() => setDraft((prev) => ({ ...prev, invoice_date: defaultDate }))}>Use today’s date</button>
+              <Button variant="outline" onClick={() => setDraft((prev) => ({ ...prev, invoice_date: defaultDate }))}>Use today’s date</Button>
             )}
             {confirmReset ? (
               <>
                 <span>Clear everything typed?</span>
-                <button type="button" className="btn btn--red" onClick={handleStartOver}>Yes, start over</button>
-                <button type="button" className="btn" onClick={() => setConfirmReset(false)}>Keep editing</button>
+                <Button variant="destructive" onClick={handleStartOver}>Yes, start over</Button>
+                <Button variant="outline" onClick={() => setConfirmReset(false)}>Keep editing</Button>
               </>
             ) : (
-              <button type="button" className="btn" onClick={() => setConfirmReset(true)}>Start over</button>
+              <Button variant="outline" onClick={() => setConfirmReset(true)}>Start over</Button>
             )}
           </div>
         </div>
       )}
 
       {draft.from_bill && (
-        <div className={`${styles.banner} ${styles.bannerNote}`} role="note">
-          <span>Corrected copy of bill {draft.from_bill.label}. Paper bill number is left empty.</span>
+        <div className="rounded-lg border bg-muted px-5 py-3.5" role="note">
+          Corrected copy of bill {draft.from_bill.label}. Paper bill number is left empty.
         </div>
       )}
 
-      <section className={`sheet ${styles.sheetTop}`} aria-label="Bill details">
-        <div className={styles.topGrid}>
-          <div className={styles.customerWrap}>
-            <label className={styles.label} htmlFor={customerInputId}>Customer</label>
+      {/* The customer list hangs out of this card, so it must not clip. */}
+      <Card className="overflow-visible" role="region" aria-label="Bill details">
+        <div className="grid items-start gap-4 px-5 py-1 @2xl/bill:grid-cols-[minmax(0,1.8fr)_minmax(9rem,1fr)_minmax(9rem,1fr)]">
+          <Field>
+            <FieldLabel htmlFor={customerInputId}>Customer</FieldLabel>
             {showCustomerInput ? (
-              <div className={styles.combobox}>
-                <input
+              <div className="relative">
+                <Input
                   ref={customerInputRef}
                   id={customerInputId}
-                  className="input"
                   type="text"
                   role="combobox"
                   aria-expanded={customerListOpen}
@@ -1189,19 +739,19 @@ export default function BillForm({
                   onKeyDown={handleCustomerKeyDown}
                 />
                 {customerListOpen && (
-                  <ul id={customerListId} role="listbox" aria-label="Customers" className={styles.listbox}>
+                  <ul ref={customerListRef} id={customerListId} role="listbox" aria-label="Customers" className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-input bg-popover p-1 shadow-xs">
                     {customerMatches.map((c, idx) => (
                       <li
                         key={c.id}
                         id={`${customerListId}-opt-${idx}`}
                         role="option"
                         aria-selected={activeCustomerIdx === idx}
-                        className={`${styles.option} ${activeCustomerIdx === idx ? styles.optionActive : ""}`}
+                        className={cn(option, activeCustomerIdx === idx && "bg-accent outline-2 -outline-offset-2 outline-ring")}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => selectCustomer(c)}
                       >
                         <span>{c.name}</span>
-                        {c.phone && <span className={styles.optionPhone}>{c.phone}</span>}
+                        {c.phone && <span className="text-muted-foreground tabular-nums">{c.phone}</span>}
                       </li>
                     ))}
                     {offerAddCustomer && (
@@ -1209,7 +759,7 @@ export default function BillForm({
                         id={`${customerListId}-opt-${customerMatches.length}`}
                         role="option"
                         aria-selected={activeCustomerIdx === customerMatches.length}
-                        className={`${styles.option} ${styles.optionAdd} ${activeCustomerIdx === customerMatches.length ? styles.optionActive : ""}`}
+                        className={cn(option, "font-medium text-brand", activeCustomerIdx === customerMatches.length && "bg-accent outline-2 -outline-offset-2 outline-ring")}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={openAddCustomer}
                       >
@@ -1217,20 +767,21 @@ export default function BillForm({
                       </li>
                     )}
                     {!customerMatches.length && !offerAddCustomer && (
-                      <li className={styles.optionEmpty} role="presentation">No customers found.</li>
+                      <li className="px-3 py-2 text-muted-foreground" role="presentation">No customers found.</li>
                     )}
                   </ul>
                 )}
               </div>
             ) : (
-              <div className={styles.selectedCustomer}>
-                <div className={styles.selectedCustomerInfo}>
-                  <span className={styles.selectedCustomerName}>{selectedCustomer.name}</span>
-                  {selectedCustomer.phone && <span className={styles.selectedCustomerPhone}>{selectedCustomer.phone}</span>}
+              <div className="flex min-h-9 items-center justify-between gap-3 rounded-lg border bg-muted pl-3 max-md:min-h-10">
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 py-1">
+                  <span className="font-semibold wrap-anywhere">{selectedCustomer.name}</span>
+                  {selectedCustomer.phone && <span className="text-muted-foreground tabular-nums">{selectedCustomer.phone}</span>}
                 </div>
-                <button
-                  type="button"
-                  className={`btn btn--ghost ${styles.smallBtn}`}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-brand"
                   onClick={() => {
                     setEditingCustomer(true);
                     setCustomerListOpen(true);
@@ -1238,28 +789,30 @@ export default function BillForm({
                   }}
                 >
                   Change
-                </button>
+                </Button>
               </div>
             )}
 
             {showAddCustomer && (
-              <form onSubmit={handleAddCustomerSubmit} className={styles.inlinePanel}>
-                <p className={styles.inlinePanelTitle}>New customer</p>
-                <div className={styles.inlineFormGrid}>
-                  <label className="field">
-                    Customer name
-                    <input
+              <form onSubmit={handleAddCustomerSubmit} className="mt-1 flex flex-col gap-3 rounded-lg border p-3">
+                <p className="font-medium">New customer</p>
+                <div className="grid gap-3 @xl/bill:grid-cols-2">
+                  <Field>
+                    <FieldLabel htmlFor={`${baseId}-new-name`}>Customer name</FieldLabel>
+                    <Input
+                      id={`${baseId}-new-name`}
                       value={newCustomerName}
                       onChange={(e) => setNewCustomerName(e.target.value)}
                       required
                       maxLength={200}
                       disabled={addingCustomer}
                     />
-                  </label>
-                  <label className="field">
-                    Phone (optional)
-                    <input
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${baseId}-new-phone`}>Phone (optional)</FieldLabel>
+                    <Input
                       ref={newCustomerPhoneRef}
+                      id={`${baseId}-new-phone`}
                       type="tel"
                       inputMode="tel"
                       maxLength={40}
@@ -1267,16 +820,16 @@ export default function BillForm({
                       onChange={(e) => setNewCustomerPhone(e.target.value)}
                       disabled={addingCustomer}
                     />
-                  </label>
+                  </Field>
                 </div>
-                {addCustomerError && <div className="error" role="alert">{addCustomerError}</div>}
-                <div className={styles.inlineActions}>
-                  <button type="submit" className={`btn btn--red ${styles.smallBtn}`} disabled={addingCustomer}>
+                {addCustomerError && <div className="text-destructive" role="alert">{addCustomerError}</div>}
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" size="sm" disabled={addingCustomer}>
                     {addingCustomer ? "Adding…" : "Add customer"}
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn--ghost ${styles.smallBtn}`}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => {
                       setShowAddCustomer(false);
                       setAddCustomerError("");
@@ -1285,16 +838,17 @@ export default function BillForm({
                     disabled={addingCustomer}
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               </form>
             )}
-          </div>
+          </Field>
 
-          <label className="field">
-            <span className={styles.label}>Bill date</span>
-            <input
+          <Field>
+            <FieldLabel htmlFor={`${baseId}-date`}>Bill date</FieldLabel>
+            <Input
               ref={billDateRef}
+              id={`${baseId}-date`}
               type="date"
               value={draft.invoice_date}
               onChange={(e) => {
@@ -1303,12 +857,13 @@ export default function BillForm({
               }}
               onKeyDown={preventEnterSave}
             />
-          </label>
+          </Field>
 
-          <label className="field">
-            <span className={styles.label}>Paper bill number (optional)</span>
-            <input
+          <Field>
+            <FieldLabel htmlFor={`${baseId}-number`}>Paper bill number (optional)</FieldLabel>
+            <Input
               ref={billNoRef}
+              id={`${baseId}-number`}
               type="text"
               maxLength={40}
               placeholder="Optional"
@@ -1319,33 +874,34 @@ export default function BillForm({
               }}
               onKeyDown={preventEnterSave}
             />
-          </label>
+          </Field>
         </div>
-      </section>
+      </Card>
 
-      <section className={`sheet ${styles.rowsSheet}`} aria-label="Bill lines">
-        <div className={styles.headRow} aria-hidden="true">
-          <span>#</span>
+      <Card className="gap-0 overflow-visible py-0" role="region" aria-label="Bill lines">
+        <div className={cn(rowGrid, "grid rounded-t-lg border-b bg-muted px-5 py-2.5 text-xs font-medium text-muted-foreground @max-2xl/bill:hidden")} aria-hidden="true">
+          <span>No.</span>
           <span>Item</span>
-          <span className={styles.headNum}>Qty</span>
+          <span className="text-right">Qty</span>
           <span>Unit</span>
-          <span className={styles.headNum}>Rate (₹)</span>
-          <span className={styles.headNum}>Amount</span>
+          <span className="text-right">Rate (₹)</span>
+          <span className="text-right">Amount</span>
           <span />
         </div>
 
         {draft.rows.length === 0 ? (
-          <div className={styles.emptyRows}>
+          <p className="px-5 py-14 text-center text-muted-foreground">
             {ready ? "No lines yet. Type a line below and press Enter." : "Loading bill…"}
-          </div>
+          </p>
         ) : (
-          <ol className={styles.rowList}>
+          <ol>
             {draft.rows.map((row, idx) => (
               <BillRow
                 key={row.key}
                 row={row}
                 rowIndex={idx}
-                isShortcutTarget={activeAskRow?.key === row.key}
+                isActive={questionKey === row.key}
+                isShortcutTarget={answerable?.key === row.key}
                 hasSaveError={errorRowIdx === idx}
                 saveErrorText={errorRowIdx === idx ? saveError : ""}
                 pickerOpen={pickerState.key === row.key}
@@ -1366,18 +922,26 @@ export default function BillForm({
             ))}
           </ol>
         )}
-      </section>
+      </Card>
 
-      <div className={styles.dock} role="region" aria-label="Add line and save bill">
-        <div className={styles.entryRow}>
-          <label className="field" htmlFor={lineInputId}>
-            <span className={styles.label}>Add a line</span>
-            <input
+      <div ref={dockRef} className="sticky bottom-0 z-10 flex flex-col gap-3.5 rounded-t-lg border border-input bg-card px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xs max-md:gap-2.5 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]" role="region" aria-label="Add line and save bill">
+        <div className="flex items-end gap-2">
+          <Field>
+            <div className="flex items-baseline justify-between gap-3">
+              <FieldLabel htmlFor={lineInputId}>Add a line</FieldLabel>
+              {answerable && (
+                <span id={`${lineInputId}-answer`} className="text-xs font-medium text-brand">
+                  Answer line {answerableIdx + 1} with 1{answerable.choices.length > 1 && `–${answerable.choices.length}`}
+                </span>
+              )}
+            </div>
+            <Input
               ref={lineInputRef}
               id={lineInputId}
               type="text"
               maxLength={500}
               placeholder="sau rubber doms paanch wala"
+              aria-describedby={answerable ? `${lineInputId}-answer` : undefined}
               autoComplete="off"
               value={lineText}
               onChange={(e) => setLineText(e.target.value)}
@@ -1389,63 +953,54 @@ export default function BillForm({
                 lines.forEach(addLine);
               }}
             />
-          </label>
-          <button
-            type="button"
-            className="btn"
-            onClick={submitLine}
-          >
-            Add
-          </button>
+          </Field>
+          <Button variant="outline" onClick={submitLine}>Add</Button>
         </div>
 
         {savedElsewhere && (
-          <div className={styles.saveError} role="alert">
+          <div className={alertBox} role="alert">
             <span>This bill was already saved as Bill {savedElsewhere}, and what is on screen is different. It has not been saved.</span>
-            <a className="btn" href={`/invoices/${savedElsewhere}`} target="_blank" rel="noreferrer">Open Bill {savedElsewhere}</a>
-            <button type="button" className="btn btn--red" onClick={() => handleSave(makeUuid())}>Save this as a separate bill</button>
+            <a className={buttonVariants({ variant: "outline", className: "text-foreground" })} href={`/invoices/${savedElsewhere}`} target="_blank" rel="noreferrer">Open Bill {savedElsewhere}</a>
+            <Button onClick={() => handleSave(makeUuid())}>Save this as a separate bill</Button>
           </div>
         )}
 
         {saveError && errorRowIdx === null && (
-          <div className={styles.saveError} role="alert">
+          <div className={alertBox} role="alert">
             <span>{saveError}</span>
-            <button type="button" className="btn" onClick={() => handleSave()} disabled={saving}>
-              Retry
-            </button>
+            <Button variant="outline" className="text-foreground" onClick={() => handleSave()} disabled={saving}>Retry</Button>
           </div>
         )}
 
-        <div className={styles.summaryRow}>
-          <div className={styles.summaryStats}>
-            <span className={styles.totalLabel}>Total</span>
-            <span className={styles.totalValue}>{formatMoney(summary.total)}</span>
-            <span className={`${styles.counts} ${(summary.unresolvedCount > 0 || summary.incompleteCount > 0) ? styles.countsWarn : ""}`}>
-              {countParts.join(" · ")}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+            <span className="text-muted-foreground max-md:text-xs">{unfinished ? "Subtotal" : "Total"}</span>
+            <span className="text-2xl leading-tight font-medium tracking-tight whitespace-nowrap tabular-nums"><Money value={summary.total} /></span>
+            <span className="text-muted-foreground max-md:text-xs">
+              {summary.lineCount} {summary.lineCount === 1 ? "line" : "lines"}
+              {summary.unresolvedCount > 0 && (
+                <> · <button type="button" onClick={goToNextQuestion} className="cursor-pointer font-medium text-brand underline underline-offset-4 max-md:-my-3 max-md:py-3">
+                  {summary.unresolvedCount} need {summary.unresolvedCount === 1 ? "an answer" : "answers"}
+                </button></>
+              )}
+              {summary.incompleteCount > 0 && <> · <span className="font-medium text-destructive">{summary.incompleteCount} missing qty/rate</span></>}
             </span>
           </div>
 
-          <div className={styles.saveGroup}>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             {canStartOver && !restoredBanner && (
               confirmReset ? (
                 <>
-                  <button type="button" className="btn" onClick={() => setConfirmReset(false)}>Keep</button>
-                  <button type="button" className="btn btn--red" onClick={handleStartOver}>Clear bill</button>
+                  <Button variant="outline" onClick={() => setConfirmReset(false)}>Keep</Button>
+                  <Button variant="destructive" onClick={handleStartOver}>Clear bill</Button>
                 </>
               ) : (
-                <button type="button" className="btn btn--ghost" onClick={() => setConfirmReset(true)}>
-                  Start over
-                </button>
+                <Button variant="ghost" onClick={() => setConfirmReset(true)}>Start over</Button>
               )
             )}
-            <button
-              type="button"
-              className={`btn btn--red ${styles.saveBtn}`}
-              onClick={() => handleSave()}
-              disabled={saving || !ready}
-            >
+            <Button className="min-w-28" onClick={() => handleSave()} disabled={saving || !ready}>
               {saving ? "Saving…" : "Save bill"}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
