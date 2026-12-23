@@ -430,6 +430,12 @@ describe("summary, payload, conflict, and error helpers", () => {
   });
 });
 
+test("a corrected copy names the old bill by its number, or its id when it has none", () => {
+  const bill = { id: 7, cancelled_at: "2026-12-23T00:00:00Z", customer_id: 1, invoice_date: "2026-12-20", lines: [] };
+  expect(normalizeFromBill({ ...bill, invoice_no: null }).label).toBe("7");
+  expect(normalizeFromBill({ ...bill, invoice_no: "205" }).label).toBe("205");
+});
+
 test("a lone 1, 2 or 3 answers the open question, but a line starting with a number never does", () => {
   const row = { status: "ask", choices: [{ id: 11 }, { id: 12 }] };
   expect(answerFromText(row, "2")).toEqual({ id: 12 });
