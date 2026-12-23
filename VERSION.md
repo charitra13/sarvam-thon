@@ -1,5 +1,21 @@
 # Version history
 
+## 2.1.0
+
+- Add bill entry by voice. Tap the mic to speak a whole bill or hold it for one item, in Hindi or English.
+  The customer, items, answers, corrections and "bill poora" can all be spoken. Uncertain items and
+  customers are asked about, and only a person can save.
+- Add a final bill step, for spoken and typed bills. It goes through everything still open, then shows the
+  total. "Done" replaces saving straight from the line box.
+- Add extra charges, up to 10 a bill, and automatic rounding to the nearest rupee, with exactly 50 paise
+  dropped. Both are listed on the saved and printed bill. Bills saved before this are unchanged.
+- Remember the item picked for a name, so the next bill fills it in without a question.
+- Keep words that were not clear, and recordings that could not be sent, on the page until someone deals
+  with them.
+- Keep the line box and buttons above a phone's keyboard, and make the bill's controls easier to tap.
+- Read "rate ₹40", and "bala" after a number as "wala".
+- Previews use `PREVIEW_DATABASE_URL` and stop if it is missing, so they can no longer change live bills.
+
 ## 2.0.0
 
 - Rename the app from Munshi to Mnemon.
