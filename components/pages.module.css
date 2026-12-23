@@ -89,6 +89,7 @@
 .billCell { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .billLink { font-family: var(--font-mono, sans-serif); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .dateCell { white-space: nowrap; }
+.phoneDate { display: none; color: var(--ink-soft, #5b5246); font-size: 14px; white-space: nowrap; }
 .cancelledTag {
   display: inline-block;
   padding: 2px 7px;
@@ -324,6 +325,9 @@
   .billMeta { text-align: left; }
   .billTo { flex-direction: column; }
   .table td, .table th { padding: 10px 12px; }
+  /* The date moves under the bill number so the amount stays on screen. */
+  .table .dateColumn { display: none; }
+  .phoneDate { display: block; }
   .pagination { padding: 10px 12px; }
 }
 

@@ -34,7 +34,7 @@ export default function BillTable({
             <thead>
               <tr>
                 <th scope="col">Bill no.</th>
-                <th scope="col">Date</th>
+                <th scope="col" className={styles.dateColumn}>Date</th>
                 {showCustomer && <th scope="col">Customer</th>}
                 <th scope="col" className="num">Amount</th>
               </tr>
@@ -50,9 +50,10 @@ export default function BillTable({
                       {bill.cancelled_at && (
                         <span className={styles.cancelledTag}>Cancelled</span>
                       )}
+                      <span className={styles.phoneDate}>{formatBillDate(bill.invoice_date)}</span>
                     </div>
                   </td>
-                  <td className={`${styles.subtle} ${styles.dateCell}`}>
+                  <td className={`${styles.subtle} ${styles.dateCell} ${styles.dateColumn}`}>
                     {formatBillDate(bill.invoice_date)}
                   </td>
                   {showCustomer && (
