@@ -1,0 +1,199 @@
+import { describe, expect, test } from "bun:test";
+import { buildIndex } from "../lib/catalog.js";
+import { parseLine } from "../lib/line.js";
+import { chooseItem, draftLine, matchLine } from "../lib/match.js";
+import rows from "./fixtures/catalog.json";
+
+const items = rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name, category, unit, sell_price }));
+const index = buildIndex(items);
+
+describe("matchLine", () => {
+  test("returns sure for unambiguous exact token or strong matches", () => {
+    const natraj = matchLine(index, parseLine("natraj 621 pencil"));
+    expect(natraj.status).toBe("sure");
+    expect(natraj.item.id).toBe(1896);
+    expect(natraj.choices).toEqual([]);
+
+    const eraser = matchLine(index, parseLine("100 doms eraser 1/-"));
+    expect(eraser.status).toBe("sure");
+    expect(eraser.item.id).toBe(1429);
+    expect(eraser.choices).toEqual([]);
+
+    const fusion = matchLine(index, parseLine("doms fusion pencil"));
+    expect(fusion.status).toBe("sure");
+    expect(fusion.item.id).toBe(1750);
+    expect(fusion.choices).toEqual([]);
+  });
+
+  test("asks on lookalike pack variants and never forces weak hits", () => {
+    const tri = matchLine(index, parseLine("doms triangle eraser"));
+    expect(tri.status).toBe("ask");
+    expect(tri.item).toBeNull();
+    expect(tri.choices.length).toBeLessThanOrEqual(3);
+    expect(tri.choices.map((c) => c.id)).toEqual(expect.arrayContaining([1438, 1439]));
+    expect(tri.choices.map((c) => c.id)).not.toContain(1465);
+
+    const copy = matchLine(index, parseLine("photocopy machine"));
+    expect(copy.status).not.toBe("sure");
+  });
+
+  test("handles Latin rubber, rubber band, and nukta eraser spellings", () => {
+    const domsEraserIds = new Set([1424, 1425, 1426, 1427, 1428, 1429, 1430, 1431, 1432, 1433, 1434, 1435, 1436, 1437, 1438, 1439, 1440, 1742, 1778]);
+
+    const domsRubber5 = matchLine(index, parseLine("sau rubber doms paanch wala"));
+    expect(domsRubber5.status).toBe("ask");
+    expect(domsRubber5.choices.length).toBeGreaterThan(0);
+    expect(domsRubber5.choices.length).toBeLessThanOrEqual(3);
+    for (const c of domsRubber5.choices) {
+      expect(domsEraserIds.has(c.id)).toBe(true);
+    }
+
+    const domsRubber = matchLine(index, parseLine("rubber doms"));
+    expect(domsRubber.status).toBe("ask");
+    expect(domsRubber.choices.length).toBeGreaterThan(0);
+    for (const c of domsRubber.choices) {
+      expect(domsEraserIds.has(c.id)).toBe(true);
+    }
+
+    const band = matchLine(index, parseLine("rubber band"));
+    expect(band.status).toBe("ask");
+    expect(band.choices.map((c) => c.id)).toEqual(expect.arrayContaining([1984, 1985]));
+    for (const c of band.choices) {
+      expect(domsEraserIds.has(c.id)).toBe(false);
+    }
+
+    const nukta = matchLine(index, parseLine("डोम्स इरेज़र"));
+    expect(nukta.status).toBe("ask");
+    expect(nukta.choices.length).toBeGreaterThan(0);
+    for (const c of nukta.choices) {
+      expect(domsEraserIds.has(c.id)).toBe(true);
+    }
+
+    const hindiBand = matchLine(index, parseLine("20 रबर बैंड"));
+    expect(hindiBand.status).toBe("ask");
+    expect(hindiBand.choices.map((c) => c.id)).toEqual(expect.arrayContaining([1984, 1985]));
+    for (const c of hindiBand.choices) {
+      expect(domsEraserIds.has(c.id)).toBe(false);
+    }
+  });
+
+  test("asks instead of picking a close or wrong-brand match", () => {
+    const lucky = matchLine(index, parseLine("20 लकी कॉपी 40/-"));
+    expect(lucky.status).toBe("ask");
+    expect(lucky.choices.map((c) => c.id)).toContain(1871);
+
+    const crayons = matchLine(index, parseLine("100 doms crayons"));
+    expect(crayons.status).toBe("ask");
+
+    const cutter = matchLine(index, parseLine("50 doms cutter"));
+    expect(cutter.status).toBe("ask");
+  });
+});
+
+describe("draftLine and chooseItem", () => {
+  test("builds bill rows with compatible saved rates, said rates, and visible printed price", () => {
+    expect(draftLine(index, "sau natraj 621 pencil")).toEqual({
+      heard: "sau natraj 621 pencil",
+      qty: 100,
+      unit: "pc",
+      item_id: 1896,
+      name: "Natraj Pencil 621",
+      unit_price: 2.76,
+      rate_from: "saved",
+      status: "sure",
+      choices: [],
+    });
+
+    expect(draftLine(index, "100 pcs natraj 621 pencil")).toMatchObject({
+      qty: 100,
+      unit: "pcs",
+      item_id: 1896,
+      unit_price: 2.76,
+      rate_from: "saved",
+      status: "sure",
+    });
+
+    expect(draftLine(index, "5 packet natraj 621 pencil")).toMatchObject({
+      qty: 5,
+      unit: "packet",
+      item_id: 1896,
+      unit_price: null,
+      rate_from: null,
+      status: "sure",
+    });
+
+    expect(draftLine(index, "5 packet natraj 621 pencil rate 25")).toMatchObject({
+      qty: 5,
+      unit: "packet",
+      item_id: 1896,
+      unit_price: 25,
+      rate_from: "said",
+      status: "sure",
+    });
+
+    const askRow = draftLine(index, "sau rubber doms paanch wala");
+    expect(askRow).toMatchObject({
+      heard: "sau rubber doms paanch wala",
+      qty: 100,
+      unit: null,
+      item_id: null,
+      name: "rubber doms 5/-",
+      unit_price: null,
+      rate_from: null,
+      status: "ask",
+    });
+    expect(askRow.choices.length).toBeGreaterThan(0);
+
+    expect(draftLine(index, "100 5 wala")).toEqual({
+      heard: "100 5 wala",
+      qty: 100,
+      unit: null,
+      item_id: null,
+      name: "5/-",
+      unit_price: null,
+      rate_from: null,
+      status: "none",
+      choices: [],
+    });
+
+    expect(draftLine(index, "")).toEqual({
+      heard: "",
+      qty: null,
+      unit: null,
+      item_id: null,
+      name: "",
+      unit_price: null,
+      rate_from: null,
+      status: "none",
+      choices: [],
+    });
+  });
+
+  test("chooseItem returns a new row, re-derives saved rate, preserves said rate, and ignores zero price", () => {
+    const row = draftLine(index, "10 doms triangle eraser");
+    const jar = items.find((i) => i.id === 1438);
+    const pcs = items.find((i) => i.id === 1439);
+    const picked = chooseItem(row, jar);
+    expect(row.status).toBe("ask");
+    expect(row.item_id).toBeNull();
+    expect(picked).toEqual({
+      heard: "10 doms triangle eraser",
+      qty: 10,
+      unit: "jar",
+      item_id: 1438,
+      name: "Doms Triangle Eraser",
+      unit_price: 150,
+      rate_from: "saved",
+      status: "sure",
+      choices: [],
+    });
+    const repicked = chooseItem(picked, pcs);
+    expect(repicked).toMatchObject({ item_id: 1439, unit: "pcs", unit_price: 3, rate_from: "saved" });
+
+    const saidRow = draftLine(index, "10 doms triangle eraser @ 2.5");
+    expect(chooseItem(saidRow, pcs)).toMatchObject({ item_id: 1439, unit: "pcs", unit_price: 2.5, rate_from: "said" });
+
+    const zeroItem = items.find((i) => i.id === 1454);
+    expect(chooseItem(row, zeroItem)).toMatchObject({ item_id: 1454, unit_price: null, rate_from: null });
+  });
+});
