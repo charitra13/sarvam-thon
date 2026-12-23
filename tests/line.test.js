@@ -1,0 +1,308 @@
+import { describe, expect, test } from "bun:test";
+import { parseLine } from "../lib/line.js";
+
+describe("parseLine", () => {
+  test("empty string returns all nulls", () => {
+    expect(parseLine("")).toEqual({
+      raw: "",
+      qty: null,
+      unit: null,
+      name: "",
+      printed_price: null,
+      rate: null,
+    });
+  });
+
+  test("parses leading digit quantities and rejects zero or decimals", () => {
+    expect(parseLine("1,200 doms eraser")).toEqual({
+      raw: "1,200 doms eraser", qty: 1200, unit: null, name: "doms eraser", printed_price: null, rate: null,
+    });
+    expect(parseLine("10 rim 16x26")).toEqual({
+      raw: "10 rim 16x26", qty: 10, unit: null, name: "rim 16x26", printed_price: null, rate: null,
+    });
+    expect(parseLine("0 doms eraser")).toEqual({
+      raw: "0 doms eraser", qty: null, unit: null, name: "doms eraser", printed_price: null, rate: null,
+    });
+    expect(parseLine("reynolds 045 pen")).toEqual({
+      raw: "reynolds 045 pen", qty: null, unit: null, name: "reynolds 045 pen", printed_price: null, rate: null,
+    });
+    expect(parseLine("१०० रबर डोम्स")).toEqual({
+      raw: "१०० रबर डोम्स", qty: 100, unit: null, name: "रबर डोम्स", printed_price: null, rate: null,
+    });
+  });
+
+  test("parses hindi and english word quantities including fractions", () => {
+    expect(parseLine("do sau pachpan doms eraser")).toEqual({
+      raw: "do sau pachpan doms eraser", qty: 255, unit: null, name: "doms eraser", printed_price: null, rate: null,
+    });
+    expect(parseLine("dhai sau doms pencil")).toEqual({
+      raw: "dhai sau doms pencil", qty: 250, unit: null, name: "doms pencil", printed_price: null, rate: null,
+    });
+    expect(parseLine("dedh sau doms pencil")).toEqual({
+      raw: "dedh sau doms pencil", qty: 150, unit: null, name: "doms pencil", printed_price: null, rate: null,
+    });
+    expect(parseLine("saade teen sau doms pencil")).toEqual({
+      raw: "saade teen sau doms pencil", qty: 350, unit: null, name: "doms pencil", printed_price: null, rate: null,
+    });
+    expect(parseLine("paune do sau doms pencil")).toEqual({
+      raw: "paune do sau doms pencil", qty: 175, unit: null, name: "doms pencil", printed_price: null, rate: null,
+    });
+    expect(parseLine("ek hazaar do sau doms pencil")).toEqual({
+      raw: "ek hazaar do sau doms pencil", qty: 1200, unit: null, name: "doms pencil", printed_price: null, rate: null,
+    });
+    expect(parseLine("सौ रबर डोम्स")).toEqual({
+      raw: "सौ रबर डोम्स", qty: 100, unit: null, name: "रबर डोम्स", printed_price: null, rate: null,
+    });
+    expect(parseLine("दो सौ पचपन रबर")).toEqual({
+      raw: "दो सौ पचपन रबर", qty: 255, unit: null, name: "रबर", printed_price: null, rate: null,
+    });
+    expect(parseLine("saat doms eraser")).toMatchObject({ qty: 7, name: "doms eraser" });
+    expect(parseLine("saath doms eraser")).toMatchObject({ qty: 60, name: "doms eraser" });
+    expect(parseLine("sath doms eraser")).toMatchObject({ qty: null, name: "sath doms eraser" });
+    expect(parseLine("two hundred fifty doms pencil")).toMatchObject({ qty: 250, name: "doms pencil" });
+  });
+
+  test("parses units, darjan, gross, and trailing qty with unit", () => {
+    expect(parseLine("do darjan natraj 621 pencil")).toEqual({
+      raw: "do darjan natraj 621 pencil", qty: 24, unit: "pcs", name: "natraj 621 pencil", printed_price: null, rate: null,
+    });
+    expect(parseLine("dedh darjan doms pencil")).toEqual({
+      raw: "dedh darjan doms pencil", qty: 18, unit: "pcs", name: "doms pencil", printed_price: null, rate: null,
+    });
+    expect(parseLine("ek gross natraj pencil")).toEqual({
+      raw: "ek gross natraj pencil", qty: 144, unit: "pcs", name: "natraj pencil", printed_price: null, rate: null,
+    });
+    expect(parseLine("5 packet doms pencil 12 shades")).toEqual({
+      raw: "5 packet doms pencil 12 shades", qty: 5, unit: "packet", name: "doms pencil 12 shades", printed_price: null, rate: null,
+    });
+    expect(parseLine("2 dabba natraj pencil")).toEqual({
+      raw: "2 dabba natraj pencil", qty: 2, unit: "box", name: "natraj pencil", printed_price: null, rate: null,
+    });
+    expect(parseLine("doms eraser 100 pcs")).toEqual({
+      raw: "doms eraser 100 pcs", qty: 100, unit: "pcs", name: "doms eraser", printed_price: null, rate: null,
+    });
+    expect(parseLine("2.5 packet doms pencil")).toEqual({
+      raw: "2.5 packet doms pencil", qty: null, unit: "packet", name: "doms pencil", printed_price: null, rate: null,
+    });
+    expect(parseLine("10 पैकेट डोम्स पेंसिल")).toMatchObject({ qty: 10, unit: "packet", name: "डोम्स पेंसिल" });
+    expect(parseLine("3 डिब्बा नटराज पेंसिल")).toMatchObject({ qty: 3, unit: "box", name: "नटराज पेंसिल" });
+    expect(parseLine("50 पीस पेन")).toMatchObject({ qty: 50, unit: "pcs", name: "पेन" });
+  });
+
+  test("parses printed price markers without confusing them for qty", () => {
+    expect(parseLine("sau rubber doms paanch wala")).toEqual({
+      raw: "sau rubber doms paanch wala", qty: 100, unit: null, name: "rubber doms", printed_price: 5, rate: null,
+    });
+    expect(parseLine("100 rubber Doms 5 वाला")).toEqual({
+      raw: "100 rubber Doms 5 वाला", qty: 100, unit: null, name: "rubber Doms", printed_price: 5, rate: null,
+    });
+    expect(parseLine("सौ रबर डोम्स पांच वाला")).toEqual({
+      raw: "सौ रबर डोम्स पांच वाला", qty: 100, unit: null, name: "रबर डोम्स", printed_price: 5, rate: null,
+    });
+    expect(parseLine("paanch rupaye wala doms eraser 100 pcs")).toEqual({
+      raw: "paanch rupaye wala doms eraser 100 pcs", qty: 100, unit: "pcs", name: "doms eraser", printed_price: 5, rate: null,
+    });
+    expect(parseLine("100 doms eraser 5/-")).toEqual({
+      raw: "100 doms eraser 5/-", qty: 100, unit: null, name: "doms eraser", printed_price: 5, rate: null,
+    });
+    expect(parseLine("100 doms eraser 10 wali")).toMatchObject({ qty: 100, name: "doms eraser", printed_price: 10, rate: null });
+    expect(parseLine("100 doms eraser 10 vala")).toMatchObject({ qty: 100, name: "doms eraser", printed_price: 10, rate: null });
+  });
+
+  test("parses rate markers", () => {
+    expect(parseLine("50 elkos gel refill 5 wala rate 2.23")).toEqual({
+      raw: "50 elkos gel refill 5 wala rate 2.23", qty: 50, unit: null, name: "elkos gel refill", printed_price: 5, rate: 2.23,
+    });
+    expect(parseLine("50 natraj pencil teen rupaye pachaas paise")).toEqual({
+      raw: "50 natraj pencil teen rupaye pachaas paise", qty: 50, unit: null, name: "natraj pencil", printed_price: null, rate: 3.5,
+    });
+    expect(parseLine("50 natraj pencil saade teen rupaye")).toEqual({
+      raw: "50 natraj pencil saade teen rupaye", qty: 50, unit: null, name: "natraj pencil", printed_price: null, rate: 3.5,
+    });
+    expect(parseLine("50 natraj pencil sadhe teen rupaye")).toEqual({
+      raw: "50 natraj pencil sadhe teen rupaye", qty: 50, unit: null, name: "natraj pencil", printed_price: null, rate: 3.5,
+    });
+    expect(parseLine("50 natraj pencil teen rupaye ke hisaab se")).toEqual({
+      raw: "50 natraj pencil teen rupaye ke hisaab se", qty: 50, unit: null, name: "natraj pencil", printed_price: null, rate: 3,
+    });
+    expect(parseLine("50 natraj pencil @ 4.10")).toEqual({
+      raw: "50 natraj pencil @ 4.10", qty: 50, unit: null, name: "natraj pencil", printed_price: null, rate: 4.1,
+    });
+    expect(parseLine("50 natraj pencil ₹4.50")).toMatchObject({ qty: 50, name: "natraj pencil", rate: 4.5 });
+    expect(parseLine("50 natraj pencil Rs 3.25")).toMatchObject({ qty: 50, name: "natraj pencil", rate: 3.25 });
+    expect(parseLine("50 natraj pencil 3.25 rs")).toMatchObject({ qty: 50, name: "natraj pencil", rate: 3.25 });
+    expect(parseLine("50 natraj pencil 3 ke rate se")).toMatchObject({ qty: 50, name: "natraj pencil", rate: 3 });
+    expect(parseLine("50 natraj pencil 40 paise")).toMatchObject({ qty: 50, name: "natraj pencil", rate: 0.4 });
+    expect(parseLine("50 natraj pencil दो रुपये पचास पैसे")).toMatchObject({ qty: 50, name: "natraj pencil", rate: 2.5 });
+  });
+
+  test("handles additional hindi numbers and fractions", () => {
+    expect(parseLine("sava sau doms pencil")).toMatchObject({ qty: 125, name: "doms pencil" });
+    expect(parseLine("paune do darjan doms pencil")).toMatchObject({ qty: 21, unit: "pcs", name: "doms pencil" });
+    expect(parseLine("aadha darjan doms pencil")).toMatchObject({ qty: 6, unit: "pcs", name: "doms pencil" });
+    expect(parseLine("unhattar doms eraser")).toMatchObject({ qty: 69, name: "doms eraser" });
+    expect(parseLine("chaurasi doms eraser")).toMatchObject({ qty: 84, name: "doms eraser" });
+    expect(parseLine("ninyanve doms eraser")).toMatchObject({ qty: 99, name: "doms eraser" });
+    expect(parseLine("सत्तावन doms eraser")).toMatchObject({ qty: 57, name: "doms eraser" });
+    expect(parseLine("अठहत्तर doms eraser")).toMatchObject({ qty: 78, name: "doms eraser" });
+    expect(parseLine("ek lakh doms eraser")).toMatchObject({ qty: 100000, name: "doms eraser" });
+    expect(parseLine("tin box doms crayons")).toMatchObject({ qty: null, unit: null, name: "tin box doms crayons" });
+    expect(parseLine("10 camlin 2 p ink")).toMatchObject({ qty: 10, name: "camlin 2 p ink", rate: null });
+  });
+
+  test("matches folded Latin spellings for 1-99 alone and after do sau", () => {
+    expect(parseLine("ek sau pachees natraj pencil")).toMatchObject({ qty: 125, name: "natraj pencil" });
+    expect(parseLine("nau sau ninyanave doms eraser")).toMatchObject({ qty: 999, name: "doms eraser" });
+    expect(parseLine("natraj pencil do rupaye pachees paise")).toMatchObject({ qty: null, name: "natraj pencil", rate: 2.25 });
+
+    const spellings = [
+      ["ek", 1], ["do", 2], ["teen", 3], ["chaar", 4], ["paanch", 5], ["chhe", 6], ["saat", 7], ["aath", 8], ["nau", 9], ["das", 10],
+      ["gyaara", 11], ["baara", 12], ["terah", 13], ["chawda", 14], ["pandra", 15], ["sola", 16], ["satra", 17], ["athaara", 18], ["unnees", 19], ["bees", 20],
+      ["ikkees", 21], ["baees", 22], ["bais", 22], ["teis", 23], ["chaubees", 24], ["chobis", 24], ["pachees", 25], ["pachhis", 25], ["chhabees", 26], ["satais", 27],
+      ["athais", 28], ["untees", 29], ["untis", 29], ["tees", 30], ["iktees", 31], ["batis", 32], ["tentis", 33], ["chontis", 34], ["pentis", 35], ["chhatis", 36],
+      ["sentis", 37], ["artees", 38], ["untaalees", 39], ["chaalees", 40], ["iktalis", 41], ["biyaalees", 42], ["taintalis", 43], ["chawaalees", 44], ["paintalis", 45], ["chiyalis", 46],
+      ["saintalis", 47], ["adtalis", 48], ["unchaas", 49], ["pachaas", 50], ["pachas", 50], ["ikyawan", 51], ["baawan", 52], ["tirpan", 53], ["chawan", 54], ["pachpan", 55],
+      ["chhappan", 56], ["satawan", 57], ["athawan", 58], ["unsath", 59], ["saath", 60], ["iksath", 61], ["baasath", 62], ["tirsath", 63], ["chonsath", 64], ["painsath", 65],
+      ["chhiyasath", 66], ["sarsath", 67], ["adsath", 68], ["unhattar", 69], ["sattar", 70], ["ikhattar", 71], ["bahattar", 72], ["tihattar", 73], ["chauhattar", 74], ["pachhattar", 75],
+      ["chhihattar", 76], ["sathattar", 77], ["athhattar", 78], ["unaasi", 79], ["assi", 80], ["ikyaasi", 81], ["bayaasi", 82], ["tiraasi", 83], ["chauraasi", 84], ["pachasi", 85],
+      ["chhiyaasi", 86], ["sattaasi", 87], ["atthaasi", 88], ["nawasi", 89], ["nabbe", 90], ["ikyanbe", 91], ["baanbe", 92], ["tiranbe", 93], ["chauranbe", 94], ["pachanbe", 95],
+      ["chhiyanbe", 96], ["sattanbe", 97], ["atthanbe", 98], ["ninyanave", 99],
+    ];
+    for (const [word, value] of spellings) {
+      expect(parseLine(`${word} doms eraser`)).toMatchObject({ qty: value, name: "doms eraser" });
+      expect(parseLine(`do sau ${word} doms eraser`)).toMatchObject({ qty: 200 + value, name: "doms eraser" });
+    }
+
+    // Distinct pairs must never collide.
+    expect(parseLine("saat doms eraser").qty).toBe(7);
+    expect(parseLine("saath doms eraser").qty).toBe(60);
+    expect(parseLine("pachas doms eraser").qty).toBe(50);
+    expect(parseLine("pachasi doms eraser").qty).toBe(85);
+    expect(parseLine("untis doms eraser").qty).toBe(29);
+    expect(parseLine("unsath doms eraser").qty).toBe(59);
+    expect(parseLine("sattar doms eraser").qty).toBe(70);
+    expect(parseLine("satrah doms eraser").qty).toBe(17);
+    expect(parseLine("chaubis doms eraser").qty).toBe(24);
+    expect(parseLine("chhabbis doms eraser").qty).toBe(26);
+    expect(parseLine("bais doms eraser").qty).toBe(22);
+    expect(parseLine("bees doms eraser").qty).toBe(20);
+    expect(parseLine("teis doms eraser").qty).toBe(23);
+    expect(parseLine("tees doms eraser").qty).toBe(30);
+  });
+
+  test("reads everyday spellings that drop a nasal or shorten a vowel", () => {
+    const spellings = [
+      ["dus", 10], ["baais", 22], ["taitis", 33], ["chautis", 34], ["paitis", 35], ["saitis", 37], ["unchalis", 39], ["taitalis", 43], ["paitalis", 45], ["saitalis", 47],
+      ["trepan", 53], ["chausath", 64], ["paisath", 65], ["pichattar", 75], ["satattar", 77], ["navve", 90], ["banave", 92], ["ninanve", 99],
+    ];
+    for (const [word, value] of spellings) {
+      expect([word, parseLine(`${word} doms eraser`).qty]).toEqual([word, value]);
+      expect([word, parseLine(`do sau ${word} doms eraser`).qty]).toEqual([word, 200 + value]);
+    }
+  });
+
+  test("asks when the word after sau could be two numbers, but not for item words", () => {
+    for (const word of ["tera", "sath", "sat"]) expect([word, parseLine(`do sau ${word} doms eraser`).qty]).toEqual([word, null]);
+    expect(parseLine("sau pan masala")).toMatchObject({ qty: 100, name: "pan masala" });
+    expect(parseLine("sau star pencil")).toMatchObject({ qty: 100, name: "star pencil" });
+  });
+
+  test("leaves number visible when word after sau/hazaar/lakh or before paise is near-miss", () => {
+    expect(parseLine("do sau pachyass doms eraser")).toEqual({
+      raw: "do sau pachyass doms eraser", qty: null, unit: null, name: "do sau pachyass doms eraser", printed_price: null, rate: null,
+    });
+    expect(parseLine("ek hazaar chhatess natraj pencil")).toEqual({
+      raw: "ek hazaar chhatess natraj pencil", qty: null, unit: null, name: "ek hazaar chhatess natraj pencil", printed_price: null, rate: null,
+    });
+    expect(parseLine("do lakh ninyave doms eraser")).toEqual({
+      raw: "do lakh ninyave doms eraser", qty: null, unit: null, name: "do lakh ninyave doms eraser", printed_price: null, rate: null,
+    });
+    expect(parseLine("natraj pencil do rupaye pachyass paise")).toEqual({
+      raw: "natraj pencil do rupaye pachyass paise", qty: null, unit: null, name: "natraj pencil do rupaye pachyass paise", printed_price: null, rate: null,
+    });
+    expect(parseLine("natraj pencil do sau pachyass rupaye")).toEqual({
+      raw: "natraj pencil do sau pachyass rupaye", qty: null, unit: null, name: "natraj pencil do sau pachyass rupaye", printed_price: null, rate: null,
+    });
+    expect(parseLine("do sau pencil doms")).toMatchObject({ qty: 200, name: "pencil doms" });
+    expect(parseLine("do sau doms eraser")).toMatchObject({ qty: 200, name: "doms eraser" });
+  });
+
+  test("handles punctuation, joined numbers/units/rates, and redundant pcs after dozen", () => {
+    expect(parseLine("sau, doms rubber, paanch wala")).toEqual({
+      raw: "sau, doms rubber, paanch wala", qty: 100, unit: null, name: "doms rubber", printed_price: 5, rate: null,
+    });
+    expect(parseLine("100 pcs. doms eraser")).toEqual({
+      raw: "100 pcs. doms eraser", qty: 100, unit: "pcs", name: "doms eraser", printed_price: null, rate: null,
+    });
+    expect(parseLine("100 doms eraser.")).toMatchObject({ qty: 100, name: "doms eraser" });
+    expect(parseLine("सौ रबर डोम्स।")).toMatchObject({ qty: 100, name: "रबर डोम्स" });
+    expect(parseLine("100 doms eraser 5rs")).toMatchObject({ qty: 100, name: "doms eraser", rate: 5 });
+    expect(parseLine("100 doms eraser 5₹")).toMatchObject({ qty: 100, name: "doms eraser", rate: 5 });
+    expect(parseLine("100 doms eraser 5rupaye")).toMatchObject({ qty: 100, name: "doms eraser", rate: 5 });
+    expect(parseLine("100pcs doms eraser")).toEqual({
+      raw: "100pcs doms eraser", qty: 100, unit: "pcs", name: "doms eraser", printed_price: null, rate: null,
+    });
+    expect(parseLine("100x doms eraser")).toEqual({
+      raw: "100x doms eraser", qty: 100, unit: null, name: "doms eraser", printed_price: null, rate: null,
+    });
+    expect(parseLine("3 dozen pcs doms pencil")).toEqual({
+      raw: "3 dozen pcs doms pencil", qty: 36, unit: "pcs", name: "doms pencil", printed_price: null, rate: null,
+    });
+    expect(parseLine("1,200 A4 16x26 0.7mm (18%) M-Tech 5/- rate 2.23")).toEqual({
+      raw: "1,200 A4 16x26 0.7mm (18%) M-Tech 5/- rate 2.23",
+      qty: 1200,
+      unit: null,
+      name: "A4 16x26 0.7mm (18%) M-Tech",
+      printed_price: 5,
+      rate: 2.23,
+    });
+  });
+
+  const read = (text) => { const { raw, ...rest } = parseLine(text); return rest; };
+
+  test("a number next to a quantity stays with the item or the price", () => {
+    const row = { qty: 100, unit: null, printed_price: null, rate: null };
+    expect(read("sau 621 natraj pencil")).toEqual({ ...row, name: "621 natraj pencil" });
+    expect(read("sau 8628 Sketch Book 50/-")).toEqual({ ...row, name: "8628 Sketch Book", printed_price: 50 });
+    expect(read("do sau 045 reynolds pen")).toEqual({ ...row, qty: 200, name: "045 reynolds pen" });
+    expect(read("sau 5 wala doms eraser")).toEqual({ ...row, name: "doms eraser", printed_price: 5 });
+    expect(read("sau paanch wala doms eraser")).toEqual({ ...row, name: "doms eraser", printed_price: 5 });
+    expect(read("सौ 5 वाला डोम्स रबर")).toEqual({ ...row, name: "डोम्स रबर", printed_price: 5 });
+    expect(read("ek hazaar do sau paanch wala doms eraser")).toEqual({ ...row, qty: 1200, name: "doms eraser", printed_price: 5 });
+    expect(read("sau paanch rupaye doms eraser")).toEqual({ ...row, name: "doms eraser", rate: 5 });
+    expect(read("sau 50 paise doms eraser")).toEqual({ ...row, name: "doms eraser", rate: 0.5 });
+    // With its own quantity elsewhere, "sau paanch wala" really is the 105 one.
+    expect(read("sau paanch wala register 10 pcs")).toEqual({ ...row, qty: 10, unit: "pcs", name: "register", printed_price: 105 });
+  });
+
+  test("asks when a quantity could be read two ways", () => {
+    expect(read("sau 25 natraj pencil")).toMatchObject({ qty: null, name: "sau 25 natraj pencil" });
+    expect(read("100 sau doms eraser")).toMatchObject({ qty: null, name: "100 sau doms eraser" });
+    expect(read("2 sau doms eraser")).toMatchObject({ qty: 200, name: "doms eraser" });
+    expect(read("sau Four Flap File Delux")).toMatchObject({ qty: null, name: "sau Four Flap File Delux" });
+    expect(read("100 Lac Stick")).toMatchObject({ qty: null, name: "100 Lac Stick" });
+    expect(read("2 lakh doms eraser")).toMatchObject({ qty: 200000, name: "doms eraser" });
+    expect(read("one hundred four doms eraser")).toMatchObject({ qty: 104, name: "doms eraser" });
+  });
+
+  test("words that only look like a quantity stay in the item name", () => {
+    expect(read("045 reynolds pen")).toMatchObject({ qty: null, name: "045 reynolds pen" });
+    expect(read("Lac Stick (Chapda) 200gm")).toMatchObject({ qty: null, name: "Lac Stick (Chapda) 200gm" });
+    expect(read("half imperial paper")).toMatchObject({ qty: null, name: "half imperial paper" });
+  });
+
+  test("rs works before or after the rate, with or without paise", () => {
+    expect(read("100 doms pen 2 rs 50 paise")).toMatchObject({ qty: 100, name: "doms pen", rate: 2.5 });
+    expect(read("100 doms pen two rs fifty paise")).toMatchObject({ qty: 100, name: "doms pen", rate: 2.5 });
+    expect(read("doms pen 5 rs 100 pcs")).toMatchObject({ qty: 100, unit: "pcs", name: "doms pen", rate: 5 });
+    expect(read("100 doms pen rs 5")).toMatchObject({ qty: 100, name: "doms pen", rate: 5 });
+    expect(read("100 rs 5 doms pen")).toMatchObject({ rate: null, name: "rs 5 doms pen" });
+  });
+
+  test("a figure no bill could hold is asked for, not rounded", () => {
+    expect(read("10 pen rate 1.005")).toMatchObject({ qty: 10, rate: null });
+    expect(read("10 pen rate 4.35")).toMatchObject({ qty: 10, rate: 4.35 });
+    expect(read("100 doms pen rate 10000000000").rate).toBeNull();
+    expect(read("999999999999999999999 doms eraser").qty).toBeNull();
+  });
+});

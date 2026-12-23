@@ -1,22 +1,31 @@
 {
   "name": "sarvam-thon",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "test": "bun test",
-    "start": "next start",
-    "first-call": "bun run first-call.js"
+    "start": "next start"
   },
   "dependencies": {
+    "@base-ui/react": "^1.10.0",
     "@neon/config": "^1.10.0",
     "@neon/env": "^1.6.8",
-    "next": "16",
+    "class-variance-authority": "^0.7.1",
+    "cmdk": "^1.1.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.96.0",
+    "next": "~16.4.6",
+    "next-themes": "^0.4.6",
     "postgres": "^4.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "sarvamai": "^1.1.14"
+    "recharts": "^3.8.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "tailwindcss": "^4.3.5"
   }
 }

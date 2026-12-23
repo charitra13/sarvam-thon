@@ -1,13 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { signedIn } from "../lib/auth.js";
+import { validateBill } from "../lib/bill.js";
 import * as data from "../lib/data.js";
-import { readSlip, matchSlip, callScript, speak } from "../lib/sarvam.js";
-import { validateInvoice } from "../lib/invoice.js";
 
-// Logs the real error server-side and hands the UI a friendly message.
+// Checks the login (an action can be called from any page, even the public one), logs the real
+// error server-side and hands the UI a friendly message.
 async function attempt(message, fn) {
   try {
+    if (!(await signedIn())) return { error: "You are signed out. Sign in again in another tab, then retry." };
     return await fn();
   } catch (error) {
     console.error(message, error);
@@ -15,109 +17,72 @@ async function attempt(message, fn) {
   }
 }
 
-const toInt = (v) => Number.parseInt(v, 10);
-const toMoney = (v) => Math.round(Number(v) * 100) / 100;
-
-export async function readSlipAction(formData) {
-  const file = formData.get("file");
-  if (!(file instanceof File) || !file.size) return { error: "Choose a photo of the slip first." };
-  if (!file.type.startsWith("image/")) return { error: "Upload a photo (JPG or PNG) of the slip." };
-  const language = formData.get("language") === "hi-IN" ? "hi-IN" : "en-IN";
-  return attempt("Sarvam Vision could not read this slip. Try a clearer, well-lit photo.", async () => {
-    const text = await readSlip(file, language);
-    return text ? { text } : { error: "No writing was found on this photo. Try a clearer one." };
+export async function saveBillAction(payload) {
+  return attempt("Could not save the bill.", async () => {
+    const { bill, error } = validateBill(payload);
+    if (error) return { error };
+    const saved = await data.createBill(bill);
+    revalidatePath("/", "layout");
+    return saved;
   });
 }
 
-export async function matchSlipAction(text) {
-  if (typeof text !== "string" || !text.trim()) return { error: "There is no slip text to match." };
-  if (text.length > 16000 || text.split("\n").length > 180) return { error: "This slip is too long. Scan one page at a time." };
-  return attempt("Sarvam-105B could not match the items. Please try again.", async () => {
-    const items = await data.listItems();
-    const support = await data.getAliasSupport();
-    return { ...await matchSlip(text, items, { aliases: support.aliases }), aliases_available: support.available };
+export async function cancelBillAction(id) {
+  return attempt("Could not cancel the bill.", async () => {
+    const cancelled = await data.cancelBill(id);
+    if (!cancelled) return { error: "Bill not found or already cancelled." };
+    revalidatePath("/", "layout");
+    return { ok: true };
   });
 }
 
-export async function saveInvoiceAction(payload) {
-  const valid = validateInvoice(payload);
-  if (valid.error) return valid;
-  return attempt("Could not save the invoice. Please try again.", async () => {
-    let id;
-    try {
-      id = await data.createInvoice(valid.invoice);
-    } catch (error) {
-      if (error.code === "ALIASES_UNAVAILABLE") return { error: "Remembering names is currently unavailable. Save again to record this invoice without remembering names.", aliases_available: false };
-      throw error;
+export async function addCustomerAction(input) {
+  return attempt("Could not add the customer.", async () => {
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      return { error: "Enter the customer name." };
     }
+    const name = typeof input.name === "string" ? input.name.trim() : "";
+    if (!name || name.length > 200) return { error: "Enter a valid customer name." };
+    if (input.phone !== null && input.phone !== undefined && (typeof input.phone !== "string" || input.phone.trim().length > 40)) {
+      return { error: "Phone number must be 40 characters or fewer." };
+    }
+    if (input.address !== null && input.address !== undefined && (typeof input.address !== "string" || input.address.trim().length > 500)) {
+      return { error: "Address must be 500 characters or fewer." };
+    }
+    const result = await data.addCustomer(input);
+    if (result.error) return result;
     revalidatePath("/", "layout");
-    return { id };
-  });
-}
-
-export async function dispatchAction(invoiceId) {
-  const id = toInt(invoiceId);
-  if (!id) return { error: "Unknown invoice." };
-  return attempt("Could not mark this invoice dispatched.", async () => {
-    await data.markDispatched(id);
-    revalidatePath("/", "layout");
-    return { ok: true };
-  });
-}
-
-export async function paymentAction(_prev, formData) {
-  const customer_id = toInt(formData.get("customer_id"));
-  const invoice_id = toInt(formData.get("invoice_id")) || null;
-  const amount = toMoney(formData.get("amount"));
-  if (!customer_id) return { error: "Unknown customer." };
-  if (!(amount > 0)) return { error: "Enter an amount above zero." };
-  return attempt("Could not record the payment.", async () => {
-    await data.recordPayment({ customer_id, invoice_id, amount, note: String(formData.get("note") ?? "").slice(0, 200) });
-    revalidatePath("/", "layout");
-    return { ok: true };
-  });
-}
-
-export async function callAction(invoiceId, kind) {
-  const id = toInt(invoiceId);
-  if (!id || !["dispatch", "payment"].includes(kind)) return { error: "Unknown call." };
-  return attempt("Bulbul could not place the call. Please try again.", async () => {
-    const invoice = await data.getInvoice(id);
-    if (!invoice) return { error: "Invoice not found." };
-    const script = callScript(kind, invoice);
-    const audio = await speak(script);
-    await data.logCall({ invoice_id: id, kind, script });
-    revalidatePath("/", "layout");
-    return { script, audio, customer: invoice.customer, phone: invoice.phone };
+    return result;
   });
 }
 
 export async function updateItemAction(_prev, formData) {
-  const id = toInt(formData.get("id"));
-  const stock_qty = toInt(formData.get("stock_qty"));
-  const sell_price = toMoney(formData.get("sell_price"));
-  if (!id || !Number.isInteger(stock_qty) || !(sell_price >= 0)) return { error: "Enter a valid stock and price." };
   return attempt("Could not update the item.", async () => {
-    await data.updateItem({ id, stock_qty, sell_price });
+    if (!(formData instanceof FormData)) return { error: "Could not update the item." };
+    const id = formData.get("id");
+    const name = formData.has("name") ? String(formData.get("name") ?? "").trim() : undefined;
+    const unit = formData.has("unit") ? String(formData.get("unit") ?? "").trim() : undefined;
+    const sell_price = formData.get("sell_price");
+    const result = await data.updateItem({ id, name, unit, sell_price });
+    if (result.error) return result;
     revalidatePath("/", "layout");
     return { ok: true };
   });
 }
 
 export async function addItemAction(_prev, formData) {
-  const name = String(formData.get("name") ?? "").trim().toUpperCase();
-  const item = {
-    name,
-    category: String(formData.get("category") ?? "").trim() || "Uncategorized",
-    unit: String(formData.get("unit") ?? "").trim() || "pc",
-    stock_qty: toInt(formData.get("stock_qty")) || 0,
-    cost_price: toMoney(formData.get("cost_price")) || 0,
-    sell_price: toMoney(formData.get("sell_price")) || 0,
-  };
-  if (!name) return { error: "Add the item name." };
   return attempt("Could not add the item.", async () => {
-    await data.addItem(item);
+    if (!(formData instanceof FormData)) return { error: "Could not add the item." };
+    const item = {
+      name: String(formData.get("name") ?? "").trim(),
+      category: String(formData.get("category") ?? "").trim() || "Uncategorized",
+      unit: String(formData.get("unit") ?? "").trim() || "pc",
+      sell_price: formData.get("sell_price"),
+    };
+    if (!item.name) return { error: "Add the item name." };
+    const result = await data.addItem(item);
+    if (result.error) return result;
     revalidatePath("/", "layout");
-    return { ok: true };
+    return { ok: true, item: result.item };
   });
 }

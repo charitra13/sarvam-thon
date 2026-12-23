@@ -1,40 +1,45 @@
-# Munshi
+# Mnemon
 
-Turns photos of handwritten invoice slips into digital records for a stationery shop, keeps
-inventory and a customer ledger, and makes Hinglish voice calls for dispatch and payment follow-ups.
+A plain billing app for a wholesale stationery shop. It replaces handwritten paper bills, so any
+bill can be found again later.
+
+The name comes from the *mnemones*, officials in ancient Greek cities whose memory of agreements
+settled disputes.
 
 ## Features
 
-- Slip OCR with Sarvam Vision (Doc AI, handwritten mode)
-- Slip rows and written figures parsed separately from inventory matching; `sarvam-105b`
-  chooses from a short list of candidates using Hindi spellings, brands and product variants
-- Review uncertain matches, missing figures and arithmetic conflicts before saving; edits require a fresh check
-- Optionally remember explicitly confirmed item names for future scans
-- Scan several slips for one customer at once; their lines merge into one invoice
-- Saving an invoice lowers stock and adds a debit to the customer's ledger
-- Customer ledger (khata) with payments and a running balance
-- Dispatch and payment calls voiced by Bulbul v4 (`simran_enhi_customer`), played in the browser
-- Opens directly to the dashboard with no login for the hackathon demo
+- New bill: pick a customer, then type lines the way you would say them, such as
+  `sau rubber doms paanch wala` or `2 darjan natraj 621 pencil rate 2.50`
+- Hindi and English item names are matched to the item list. When the match is not certain, the app
+  asks "Did you mean…" instead of guessing; new items can be added from the bill
+- Dashboard for the last 7 days, 30 days or 12 months: billed amounts against the period before, a bill
+  calendar, categories, top customers and top items. Cancelled bills never count
+- Find any bill by number, customer, phone, item, amount or date, or jump anywhere with ⌘K / Ctrl+K
+- Print a bill, or cancel it and make a corrected one. Saved bills are never edited
+- Item list with rates, and a customer list
+- Light and dark themes. Bills always print black on white
+- One shared shop password
 
 ## Setup
 
-Requires Bun, a Sarvam API key and a Neon Postgres database. Put these in `.env`:
+Requires Bun and a Neon Postgres database. Put these in `.env`:
 
-- `SARVAM_API_KEY`
 - `DATABASE_URL` (Neon pooled connection string)
+- `SHOP_PASSWORD` (12 characters or more; nobody can sign in until it is set)
 
 ```sh
 bun install
 bun run dev      # http://localhost:3000
 bun run build
-bun run test     # deterministic OCR, matching and invoice validation checks
+bun run test
 ```
 
-Tables are created on the first request, and demo inventory is seeded only when the item table
-is empty. On Vercel, set the same two environment variables.
+Tables are created on the first request, and demo items and customers are added only when the item
+table is empty. On Vercel, set the same two environment variables. Changing `SHOP_PASSWORD` signs
+everyone out.
 
-Remembering item names is optional. Validate
-`data-migrations/20261103_create_item_aliases.sql` on an isolated database branch before applying
-it to the target database. Until that migration is applied, scanning works and remembering names
-is disabled. Only an item explicitly chosen, checked and marked to remember during invoice review
-teaches a name; model guesses do not.
+The bill storage tests wipe tables, so they run only against a local Postgres:
+
+```sh
+TEST_DATABASE_URL="postgres://user@127.0.0.1:5432/mnemon_test?sslmode=disable" bun run test
+```

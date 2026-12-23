@@ -11,14 +11,14 @@ export async function GET() {
     const value = randomUUID();
     const result = await sql.begin(async (tx) => {
       await tx`
-        create temporary table munshi_db_health_check (
+        create temporary table mnemon_db_health_check (
           value text not null
         ) on commit drop
       `;
-      await tx`insert into munshi_db_health_check (value) values (${value})`;
+      await tx`insert into mnemon_db_health_check (value) values (${value})`;
       const [row] = await tx`
         select now() as database_time, value
-        from munshi_db_health_check
+        from mnemon_db_health_check
       `;
 
       if (row?.value !== value) {

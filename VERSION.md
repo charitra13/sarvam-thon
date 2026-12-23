@@ -1,5 +1,22 @@
 # Version history
 
+## 2.0.0
+
+- Rename the app from Munshi to Mnemon.
+- Turn the hackathon demo into a plain billing app: items, customers and bills. Remove slip scanning,
+  voice calls, dispatch, stock and the payment ledger. Existing tables and columns stay in the
+  database, unused.
+- Add typed bill entry. A line such as "sau rubber doms paanch wala" becomes quantity, item, printed
+  price and rate; uncertain items are asked about, never guessed.
+- Add bill search by number, customer, item, amount and date. Every bill can now be reached; before,
+  only the shop's latest 500 were listed, even on a customer's own page.
+- Add a dashboard with billed amounts against the period before, a bill calendar, categories, top customers
+  and top items. It is the new home page; the bill list moved to `/invoices`.
+- Redesign every screen with shadcn/ui in light and dark themes, and add a ⌘K / Ctrl+K search.
+- Add bill cancelling, corrected copies and a print view. Saving the same bill twice stores it once.
+- Require a shop password. `SHOP_PASSWORD` must be set before anyone can sign in.
+- Update Next.js to 16.4.6 and semver to 7.8.6 to close eight moderate security advisories.
+
 ## 1.0.1
 
 - Keep unnumbered product rows in partially parsed slips and retain incomplete rows with rate cells.
