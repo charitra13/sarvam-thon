@@ -24,6 +24,21 @@ describe("a rate said with its currency sign", () => {
   });
 });
 
+// ब and व are easily confused, by people and by the speech service.
+describe("wala heard as bala", () => {
+  test.each(["पच्चीस फेविकोल, पाँच बाला।", "पच्चीस फेविकोल पाँच बाले", "पच्चीस, पाँच बाली फेविकोल", "पच्चीस पाँच बाला फेविकोल", "पच्चीस फेविकोल पाँच रुपये बाला"])("%s", (text) => {
+    expect(lines(text)).toEqual([["line", 25, "फेविकोल", 5, null]]);
+  });
+  test.each(["Pachees Fevicol, paanch bala.", "pachees Fevicol 5 bale", "pachees paanch bali Fevicol"])("%s", (text) => {
+    expect(lines(text)).toEqual([["line", 25, "Fevicol", 5, null]]);
+  });
+  test("only straight after a number", () => {
+    expect(lines("das Bala pencil")).toEqual([["line", null, "pencil", 10, null]]);
+    expect(lines("das pencil Bala")).toEqual([["line", 10, "pencil Bala", null, null]]);
+    expect(lines("पचास बालाजी रजिस्टर")).toEqual([["line", 50, "बालाजी रजिस्टर", null, null]]);
+  });
+});
+
 // The speech service writes "teen rupaye" as "₹तीन".
 describe("a currency sign before a number word", () => {
   test.each([
@@ -96,6 +111,7 @@ describe("commands", () => {
     ["pehla wala", { type: "answer", n: 1 }],
     ["Doosra.", { type: "answer", n: 2 }],
     ["दूसरा वाला", { type: "answer", n: 2 }],
+    ["दूसरा बाला", { type: "answer", n: 2 }],
     ["teesra", { type: "answer", n: 3 }],
     ["तीसरा वाला।", { type: "answer", n: 3 }],
     ["doosri wali", { type: "answer", n: 2 }],
