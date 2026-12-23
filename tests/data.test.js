@@ -198,6 +198,19 @@ if (!testUrl) {
       }
     });
 
+    test("a repeated save says so when the stored total is not what the same lines come to now", async () => {
+      const bill = {
+        save_key: "88888888-8888-4888-8888-888888888882", customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10",
+        lines: [{ item_id: null, name: "Pen", qty: 1, unit: "pc", unit_price: 10.5, heard: null }],
+      };
+      const { id } = await data.createBill(bill);
+      expect(await data.createBill(bill)).toEqual({ id, already_saved: true, changed: false });
+      // As the version before round-off stored it.
+      await admin`update invoices set round_off = 0, total = 10.50 where id = ${id}`;
+      expect(await data.createBill(bill)).toEqual({ id, already_saved: true, changed: true });
+      expect((await data.getBill(id)).total).toBe(10.5);
+    });
+
     test("a bill saved before charges existed keeps its own total and shows neither", async () => {
       expect(await data.getBill(oldInvoice.id)).toMatchObject({ charges: [], round_off: 0, total: 50 });
     });
