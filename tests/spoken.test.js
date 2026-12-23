@@ -174,6 +174,7 @@ describe("two lines in one breath", () => {
     ["sau rubber aur pencil", 100, "rubber aur pencil"],
     ["10 DRAWING BOOK (WHITE), 16 Pages 503", 10, "DRAWING BOOK (WHITE) 16 Pages 503"],
     ["10 KAVYA ALEKHAN KALA 11, 12", 10, "KAVYA ALEKHAN KALA 11 12"],
+    ["दस DRAWING BOOK (WHITE), सोलह Pages पांच सौ तीन", 10, "DRAWING BOOK (WHITE) सोलह Pages पांच सौ तीन"],
     ["Nataraj pencil, do darjan", 24, "Nataraj pencil"],
     ["sau paper weight No. 150 bada", 100, "paper weight No 150 bada"],
     ["सौ पेपर वेट नं. 150 बड़ा", 100, "पेपर वेट नं 150 बड़ा"],

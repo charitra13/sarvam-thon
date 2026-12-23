@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { aliasKey, buildIndex } from "../lib/catalog.js";
 import { parseLine } from "../lib/line.js";
-import { chooseItem, draftLine, matchLine } from "../lib/match.js";
+import { chooseItem, draftLine, matchLine, rememberedName } from "../lib/match.js";
 import { editRowUnit } from "../lib/draft.js";
 import rows from "./fixtures/catalog.json";
 
@@ -212,6 +212,36 @@ describe("matchLine", () => {
     // No item has this number, so it is only the shop's own way of saying it.
     const own = buildIndex(items, [{ alias: aliasKey("natraj 777 pencil"), item_id: picture }]);
     expect(draftLine(own, "10 natraj 777 pencil")).toMatchObject({ status: "sure", item_id: picture });
+  });
+
+  test("a number said in words finds the item that has it in digits, and stays out of the quantity and the rate", () => {
+    for (const [phrase, item_id, qty, unit_price] of [
+      ["पचास नटराज पेंसिल छः सौ इक्कीस रेट तीन रुपये", 1896, 50, 3],
+      ["पचास नटराज छः सौ इक्कीस पेंसिल", 1896, 50, 2.76],
+      ["das natraj pencil chhe sau ikkis", 1896, 10, 2.76],
+      ["dus natraj pencil six hundred twenty one", 1896, 10, 2.76],
+      // These numbers are words in the item's name too.
+      ["10 Four Flap File Delux", 2893, 10, 33.9],
+      ["10 SAAT FERO WALLE HAND WRITTEN NOTES", 640, 10, 253.12],
+      ["पाँच Subodh All in One छह", 1372, 5, 207],
+    ]) expect([phrase, draftLine(index, phrase)]).toMatchObject([phrase, { status: "sure", item_id, qty, unit_price }]);
+    // Another number is another item.
+    expect(draftLine(index, "पचास नटराज पेंसिल छः सौ बाईस").status).toBe("ask");
+    // "आठ" is not the "Att" of the register with No 1.
+    expect(draftLine(index, "पचास Sangam Register Att No आठ 18sh 45A").status).toBe("ask");
+  });
+
+  test("a pick is remembered whether its number was said in words or typed in digits", () => {
+    const learn = (heard, item_id) => buildIndex(items, [{ alias: rememberedName(index, { heard, item_id }), item_id }]);
+    const [words, digits] = ["दस नटराज सात सौ सतहत्तर पेंसिल", "10 natraj 777 pencil"];
+    for (const heard of [words, digits]) {
+      for (const phrase of [words, digits]) expect(draftLine(learn(heard, 1897), phrase)).toMatchObject({ status: "sure", item_id: 1897 });
+    }
+    // And never for another item's number, however it was said.
+    expect(rememberedName(index, { heard: "दस नटराज छः सौ इक्कीस पेंसिल", item_id: 1897 })).toBeNull();
+    const wrong = buildIndex(items, [{ alias: aliasKey("natraj 621 pencil"), item_id: 1897 }]);
+    expect(draftLine(wrong, "सौ नटराज पेंसिल छः सौ इक्कीस").status).not.toBe("none");
+    expect(draftLine(wrong, "दस नटराज छः सौ इक्कीस पेंसिल").status).toBe("ask");
   });
 
   test("a remembered choice gives way when another brand or kind of product was said", () => {
