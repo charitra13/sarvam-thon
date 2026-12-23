@@ -31,9 +31,10 @@ import { whatIsLeft } from "../lib/left.js";
 import { activeAsk } from "../lib/spoken-bill.js";
 import BillNotices from "./BillNotices.js";
 import BillRow, { rowGrid } from "./BillRow.js";
-import { FinalActions, LineEntry } from "./Composer.js";
+import { FinalActions, LineEntry, RunningTotal } from "./Composer.js";
 import CustomerField from "./CustomerField.js";
 import FinalBill from "./FinalBill.js";
+import MicButton from "./MicButton.js";
 import { preventEnterSave } from "./RowPicker.js";
 import { formatBillDate, formatMoney } from "./format.js";
 import { useDock } from "./useDock.js";
@@ -255,12 +256,11 @@ export default function BillForm({
 
   const selectedCustomer = draft.customer_id != null ? customersById.get(draft.customer_id) ?? null : null;
 
-  // Once the bill has ended, questions go from the top. Until then the newest one comes first.
-  const guide = stage === "add" ? guideKey : guideKey ?? "";
-  const question = activeQuestion(draft.rows, { guideKey: guide, pickerKey: pickerState.key });
+  // The newest question comes first, until the bill has ended and guideKey takes them from the top.
+  const question = activeQuestion(draft.rows, { guideKey, pickerKey: pickerState.key });
   const questionKey = question?.key ?? null;
   // What a lone 1, 2 or 3 would answer.
-  const ask = activeAsk(draft, { customers: allCustomers, guideKey: guide, pickerKey: pickerState.key });
+  const ask = activeAsk(draft, { customers: allCustomers, guideKey, pickerKey: pickerState.key });
   const customerQuestion = draft.heard_customer && {
     name: draft.heard_customer.name,
     choices: matchCustomer(allCustomers, draft.heard_customer.name).choices,
@@ -415,20 +415,26 @@ export default function BillForm({
     if (next) goTo(next, { focus: true });
   }
 
-  // Goes through what is left. It waits while someone is typing in a field, or the first digit of a
-  // quantity would already count as done.
-  const nothingToSettle = !draft.rows.length && !left.some(({ kind }) => ["writing", "failed", "heard"].includes(kind));
+  // Goes through what is left, once the microphone is off and every recording is on the bill: until then an
+  // answer can still be on its way to the question on the screen. It also waits while someone is typing in a
+  // field, or the first digit of a quantity would already count as done.
+  const nothingToSettle = !draft.rows.length && !left.some(({ kind }) => kind === "heard");
   const nextId = next ? `${next.kind} ${next.key} ${next.field}` : "";
   useEffect(() => {
     if (stage === "add") return;
     setInField(isInField());
-    if (nothingToSettle) setStage("add");
-    else if (stage === "settle" && !isInField()) {
+    if (!voice.settled) setStage("settle");
+    else if (nothingToSettle) setStage("add");
+    else if (stage === "final") {
+      if (next?.kind === "question") setStage("settle"); // it is answered in the line box
+    } else {
+      if (next?.kind === "question") setGuideKey(next.key);
+      if (isInField()) return;
       if (next) goTo(next, { focus: goOnRef.current });
       else setStage("final");
       goOnRef.current = false;
     }
-  }, [stage, nextId, nothingToSettle, inField]);
+  }, [stage, voice.settled, nextId, nothingToSettle, inField, guideKey === null]);
 
   useEffect(() => {
     if (stage !== "final") return;
@@ -553,7 +559,7 @@ export default function BillForm({
   }
 
   async function handleSave(newSaveKey) {
-    if (savingRef.current) return;
+    if (savingRef.current || stage !== "final" || !voice.settled) return;
     setSaveError("");
     setErrorRowIdx(null);
     setSavedElsewhere(null);
@@ -621,7 +627,7 @@ export default function BillForm({
 
   return (
     // A finger needs 44px. The bill has many small controls, so they all grow here.
-    <div className="@container/bill flex flex-1 flex-col gap-4 max-md:[&_[data-slot=button]]:min-h-11 max-md:[&_[data-slot=input]]:min-h-11 pointer-coarse:[&_[data-slot=button]]:min-h-11 pointer-coarse:[&_[data-slot=input]]:min-h-11">
+    <div className="@container/bill flex flex-1 flex-col gap-4 max-md:[&_[data-slot=button]]:min-h-11 max-md:[&_[data-slot=input]]:min-h-11 pointer-coarse:[&_[data-slot=button]]:min-h-11 pointer-coarse:[&_[data-slot=input]]:min-h-11" onFocus={watchField} onBlur={watchField}>
       <Toaster className="-mb-4" />
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
@@ -717,8 +723,6 @@ export default function BillForm({
         className="gap-0 overflow-visible py-0"
         role="region"
         aria-label="Bill lines"
-        onFocus={watchField}
-        onBlur={watchField}
         onKeyDown={(e) => {
           // Enter in a quantity or rate moves on to what is left.
           if (stage !== "settle" || e.key !== "Enter" || !e.target.matches("[id^=qty-], [id^=unit-], [id^=rate-]")) return;
@@ -791,19 +795,17 @@ export default function BillForm({
       )}
 
       {(stage === "final" || charges.length > 0) && (
-        <div onFocus={watchField} onBlur={watchField}>
-          <FinalBill
-            ref={finalRef}
-            final={stage === "final"}
-            left={left}
-            customer={selectedCustomer}
-            summary={summary}
-            charges={charges}
-            onAddCharge={handleAddCharge}
-            onEditCharge={(key, edit) => setCharges((list) => list.map((charge) => (charge.key === key ? { ...charge, ...edit } : charge)))}
-            onRemoveCharge={(key) => setCharges((list) => list.filter((charge) => charge.key !== key))}
-          />
-        </div>
+        <FinalBill
+          ref={finalRef}
+          final={stage === "final"}
+          left={left}
+          customer={selectedCustomer}
+          summary={summary}
+          charges={charges}
+          onAddCharge={handleAddCharge}
+          onEditCharge={(key, edit) => setCharges((list) => list.map((charge) => (charge.key === key ? { ...charge, ...edit } : charge)))}
+          onRemoveCharge={(key) => setCharges((list) => list.filter((charge) => charge.key !== key))}
+        />
       )}
 
       <div
@@ -820,8 +822,8 @@ export default function BillForm({
           clips={voice.clips}
           heard={draft.heard ?? []}
           customerQuestion={customerQuestion}
-          saveError={errorRowIdx === null ? saveError : ""}
-          savedElsewhere={savedElsewhere}
+          saveError={stage === "final" && errorRowIdx === null ? saveError : ""}
+          savedElsewhere={stage === "final" ? savedElsewhere : null}
           saving={saving}
           onShowLeft={() => goTo(next, { focus: true })}
           onRetryClip={voice.retry}
@@ -841,30 +843,36 @@ export default function BillForm({
           onRetrySave={() => handleSave()}
           onSaveSeparately={() => handleSave(makeUuid())}
         />
-        {stage === "final" ? (
-          <FinalActions
+        {/* The mic stays the same button when the final bill opens or closes: a finger can be holding it. */}
+        <div className={cn("flex gap-3", stage === "final" ? "items-center" : "items-stretch")}>
+          <MicButton {...voice} disabled={saving || !ready} quiet={stage === "final"} />
+          {stage === "final" ? (
+            <FinalActions
+              disabled={saving || !ready}
+              saving={saving}
+              onAddMore={() => {
+                setStage("add");
+                focusLineBox();
+              }}
+              onSave={() => handleSave()}
+            />
+          ) : (
+            <LineEntry
+              inputRef={lineInputRef}
+              inputId={lineInputId}
+              text={lineText}
+              onText={setLineText}
+              onSubmit={submitLine}
+              onPasteLines={(lines) => lines.forEach(addLine)}
+              answerHint={answerHint}
+              customer={selectedCustomer}
+              onCustomer={() => customerRef.current?.search()}
+            />
+          )}
+        </div>
+        {stage !== "final" && (
+          <RunningTotal
             voice={voice}
-            disabled={saving || !ready}
-            saving={saving}
-            onAddMore={() => {
-              setStage("add");
-              focusLineBox();
-            }}
-            onSave={() => handleSave()}
-          />
-        ) : (
-          <LineEntry
-            voice={voice}
-            disabled={saving || !ready}
-            inputRef={lineInputRef}
-            inputId={lineInputId}
-            text={lineText}
-            onText={setLineText}
-            onSubmit={submitLine}
-            onPasteLines={(lines) => lines.forEach(addLine)}
-            answerHint={answerHint}
-            customer={selectedCustomer}
-            onCustomer={() => customerRef.current?.search()}
             summary={summary}
             onNextQuestion={goToNextQuestion}
             onDone={stage === "add" && voice.status === "off" && draft.rows.length > 0 ? handleDone : null}
