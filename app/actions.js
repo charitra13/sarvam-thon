@@ -60,7 +60,7 @@ export async function updateItemAction(_prev, formData) {
   return attempt("Could not update the item.", async () => {
     if (!(formData instanceof FormData)) return { error: "Could not update the item." };
     const id = formData.get("id");
-    const name = formData.has("name") ? String(formData.get("name") ?? "").trim().toUpperCase() : undefined;
+    const name = formData.has("name") ? String(formData.get("name") ?? "").trim() : undefined;
     const unit = formData.has("unit") ? String(formData.get("unit") ?? "").trim() : undefined;
     const sell_price = formData.get("sell_price");
     const result = await data.updateItem({ id, name, unit, sell_price });
