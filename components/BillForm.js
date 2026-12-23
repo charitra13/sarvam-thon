@@ -315,7 +315,7 @@ export default function BillForm({
   const isInField = () => {
     const field = document.activeElement;
     if (!field?.matches("input, select")) return false;
-    return field === lineInputRef.current ? Boolean(field.value.trim()) : !dockRef.current.contains(field);
+    return field === lineInputRef.current ? Boolean(field.value.trim()) : !dockRef.current?.contains(field);
   };
 
   const isEndInView = (covered = 0) => linesRef.current.getBoundingClientRect().bottom <= dockRef.current.getBoundingClientRect().top + covered + 80;
@@ -352,7 +352,8 @@ export default function BillForm({
       index,
       customers: allCustomers,
       pickerKey: pickerState.key,
-      typingKey: /^(?:qty|unit|rate)-(.+)/.exec(document.activeElement?.id)?.[1],
+      // An empty field is waiting to be filled, and voice can do that too.
+      typingKey: document.activeElement?.value ? /^(?:qty|unit|rate)-(.+)/.exec(document.activeElement.id)?.[1] : null,
     }),
     makeKey: makeRowKey,
     disabled: !ready || saving,
