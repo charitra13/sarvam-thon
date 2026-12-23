@@ -445,3 +445,9 @@ test("a lone 1, 2 or 3 answers the open question, but a line starting with a num
   expect(answerFromText(row, "1 natraj pencil")).toBeNull();
   expect(answerFromText(null, "1")).toBeNull();
 });
+
+test("a one-off item does not keep the saved rate of the item it replaced", () => {
+  const row = { key: "1", item_id: 5, name: "Natraj", qty: 10, unit: "pc", unit_price: 2.76, status: "sure", choices: [] };
+  expect(markRowOnce({ ...row, rate_from: "saved" }, "Special pencil")).toMatchObject({ unit_price: null, rate_from: null, item_id: null });
+  expect(markRowOnce({ ...row, rate_from: "said" }, "Special pencil")).toMatchObject({ unit_price: 2.76, rate_from: "said" });
+});

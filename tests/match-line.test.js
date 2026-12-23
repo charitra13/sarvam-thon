@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { aliasKey, buildIndex } from "../lib/catalog.js";
 import { parseLine } from "../lib/line.js";
 import { chooseItem, draftLine, matchLine } from "../lib/match.js";
+import { editRowUnit } from "../lib/draft.js";
 import rows from "./fixtures/catalog.json";
 
 const items = rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name, category, unit, sell_price }));
@@ -105,6 +106,19 @@ describe("matchLine", () => {
     const geo = matchLine(index, parseLine("20 doms geometry box"));
     expect(geo.status).toBe("ask");
     expect(geo.choices.some((c) => [2643, 2645, 2646].includes(c.id))).toBe(true);
+  });
+
+  test("asks when a word that was said is not in the item's name", () => {
+    for (const phrase of [
+      "50 classmate notebook", "10 DELI WM01120 DESKTOP CALCULATOR green", "50 doms eraser purple",
+      "10 kangaro white glue 100gm", "10 kangaro fixy gum 50ml",
+    ]) expect([phrase, draftLine(index, phrase).status]).toEqual([phrase, "ask"]);
+    expect(draftLine(index, "10 DELI WM01120 DESKTOP CALCULATOR black")).toMatchObject({ status: "sure", item_id: 2569 });
+  });
+
+  test("when no item has the printed price, the ones carrying that number come first", () => {
+    const { choices } = draftLine(index, "sau rubber doms paanch wala");
+    expect(choices.slice(0, 2).map((c) => c.name).sort()).toEqual(["Doms Neon Hex Dust Ferr Eraser (5)", "Doms Recit 5 Eraser"]);
   });
 
   test("a name the shop confirmed before is not asked about again", () => {
@@ -242,5 +256,13 @@ describe("draftLine and chooseItem", () => {
 
     const zeroItem = items.find((i) => i.id === 1454);
     expect(chooseItem(row, zeroItem)).toMatchObject({ item_id: 1454, unit_price: null, rate_from: null });
+  });
+
+  test("a unit the person changed survives picking another item", () => {
+    const row = editRowUnit(draftLine(index, "10 pcs natraj 621 pencil"), "box");
+    const picked = chooseItem(row, items.find((item) => item.id === 1439));
+    expect(picked).toMatchObject({ item_id: 1439, qty: 10, unit: "box", unit_price: null, rate_from: null });
+    // Untouched units still follow what was said, or the new item.
+    expect(chooseItem(draftLine(index, "10 natraj 621 pencil"), items.find((item) => item.id === 1438)).unit).toBe("jar");
   });
 });
