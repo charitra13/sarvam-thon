@@ -190,6 +190,42 @@ describe("two lines in one breath", () => {
   });
 });
 
+describe("the first line said in one breath with the customer", () => {
+  test.each([
+    // No item is called kainchi, with or without a pause before it.
+    ["पार्टी वर्मा बुक डिपो, दस कैंची", "वर्मा बुक डिपो", "दस कैंची"],
+    ["पार्टी वर्मा बुक डिपो दस कैंची", "वर्मा बुक डिपो", "दस कैंची"],
+    ["party Verma Book Depot sau rubber Doms", "Verma Book Depot", "sau rubber Doms"],
+    ["Haan party Verma Book Depot dhai sau rubber Doms paanch wala likh do", "Verma Book Depot", "dhai sau rubber Doms paanch wala"],
+    ["party Verma aur das kainchi", "Verma", "das kainchi"],
+    ["party Verma, Rampur, das kainchi", "Verma, Rampur", "das kainchi"],
+    ["party Verma Book Depot, kainchi 10 pcs", "Verma Book Depot", "kainchi 10 pcs"],
+    ["party Verma Book Depot paanch wala rubber Doms", "Verma Book Depot", "paanch wala rubber Doms"],
+    ["party Verma Book Depot das school register", "Verma Book Depot", "das school register"],
+    ["party Gupta 99 Store sau rubber Doms", "Gupta 99 Store", "sau rubber Doms"],
+    ["पार्टी सेक्टर 14 बुक डिपो सौ रबर डोम्स", "सेक्टर 14 बुक डिपो", "सौ रबर डोम्स"],
+    ["Party Do Bhai Stores sau rubber Doms", "Do Bhai Stores", "sau rubber Doms"],
+  ])("%s", (text, name, line) => {
+    expect(read(text)).toMatchObject([{ type: "customer", name }, { type: "line", text: line }]);
+  });
+
+  test("a quantity that is not clear is still heard", () => {
+    for (const [text, rest] of [["party Verma Book Depot sau 25 natraj pencil", "sau 25 natraj pencil"], ["party Verma Book Depot dhai kainchi", "dhai kainchi"]]) {
+      expect(read(text)).toMatchObject([{ type: "customer", name: "Verma Book Depot" }, { type: "unsure", text: rest }]);
+    }
+    // Nothing says where the name ends here.
+    const text = "party Verma Book Depot kainchi 10 pcs";
+    expect(read(text)).toEqual([{ type: "unsure", text }]);
+  });
+
+  test.each([
+    "Sector 14 Book Depot", "सेक्टर चौदह बुक डिपो", "24 Seven Stationers", "Do Bhai Stores", "दो भाई स्टोर", "Gupta 99 Store Rampur", "Ram Das Book Depot", "Verma Do Bhai Traders",
+    "Sector 14 Gupta", "A 1 Stationery", "Shri 108 Mahavir Traders", "Class One Public School", "Gupta 99 Paper House", "Hotel 24", "Shri Ram aur Do Bhai Stores", "GIC No. 2 Inter College",
+  ])("a number in the customer's name: %s", (name) => {
+    for (const text of [`Party ${name}`, `Party, ${name}`]) expect(read(text)).toEqual([{ type: "customer", name, text }]);
+  });
+});
+
 describe("a command word inside a line is part of the line", () => {
   test.each([
     ["10 first aid box", 10, "first aid box"],
