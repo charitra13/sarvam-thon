@@ -170,6 +170,16 @@ if (!testUrl) {
       expect(again).toEqual({ id: first.id, already_saved: true });
     });
 
+    test("a retry does not leave a gap in the bill numbers", async () => {
+      const line = { item_id: null, name: "Pen", qty: 1, unit: "pc", unit_price: 10, heard: null };
+      const bill = { save_key: "99999999-9999-4999-8999-999999999991", customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10", lines: [line] };
+      const first = await data.createBill(bill);
+      await data.createBill(bill);
+      await data.createBill(bill);
+      const next = await data.createBill({ ...bill, save_key: "99999999-9999-4999-8999-999999999992" });
+      expect(next.id - first.id).toBe(1);
+    });
+
     test("rolls back completely when a customer or item does not exist", async () => {
       const before = await data.searchBills({});
       const badCustomerKey = "22222222-2222-4222-8222-222222222222";
