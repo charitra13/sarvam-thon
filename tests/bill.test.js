@@ -173,6 +173,16 @@ describe("validateBill", () => {
     expect(bill(0.5, [{ name: "Packing", amount: 1 }]).error).toBe("Bill total is too large.");
   });
 
+  test("keeps the mark on an item a person picked, through both checks", () => {
+    const line = { item_id: 5, name: "Pen", qty: 1, unit: "pc", unit_price: 10, heard: "ek pen" };
+    const { bill } = validateBill({
+      save_key: SAVE_KEY, customer_id: 1, invoice_no: null, invoice_date: null,
+      lines: [{ ...line, picked: true }, { ...line, picked: "yes" }, { ...line, item_id: null, picked: true }, line],
+    });
+    expect(bill.lines.map((l) => l.picked)).toEqual([true, undefined, undefined, undefined]);
+    expect(validateBill(bill)).toEqual({ bill });
+  });
+
   test("rejects a line with bad date format and allows null invoice_date", () => {
     const ok = validateBill({
       save_key: SAVE_KEY,

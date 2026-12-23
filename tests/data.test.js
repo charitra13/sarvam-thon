@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import postgres from "postgres";
+import { buildIndex } from "../lib/catalog.js";
+import { draftLine } from "../lib/match.js";
 
 const testUrl = process.env.TEST_DATABASE_URL;
 
@@ -452,20 +454,43 @@ if (!testUrl) {
       expect((await data.updateItem({ id: twin.id, name: "TWIN PEN", unit: "pc", sell_price: 6 })).item.sell_price).toBe(6);
     });
 
-    test("listAliases returns [] when table is absent and rows when it exists", async () => {
+    test("an item picked once is filled in without a question on the next bill, and a different pick asks again", async () => {
+      const recit = (await data.addItem({ name: "Doms Recit 5 Eraser", category: "Erasers", unit: "pc", sell_price: 6 })).item;
+      const cubo = (await data.addItem({ name: "Doms Cubo Eraser", category: "Erasers", unit: "pc", sell_price: 4 })).item;
+      const next = async (phrase) => draftLine(buildIndex(await data.listItems(), await data.listAliases()), phrase);
+      const save = (n, lines) => data.createBill({
+        save_key: `bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb0${n}`, customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10", lines,
+      });
+      const line = (item, heard, picked) => ({ item_id: item.id, name: item.name, qty: 100, unit: "pc", unit_price: 6, heard, picked });
+      expect(await data.listAliases()).toEqual([]);
+      expect((await next("sau rubber Doms paanch wala")).status).toBe("ask");
+
+      // Only a person's pick counts, not what the app matched by itself or a one-off item.
+      await save(1, [line(recit, "sau rubber Doms paanch wala"), { ...line(recit, "sau rubber Doms paanch wala", true), item_id: null }]);
       expect(await data.listAliases()).toEqual([]);
 
-      await admin`create table item_aliases (
-        id serial primary key,
-        alias text not null,
-        item_id int not null references items(id) on delete cascade
-      )`;
-      try {
-        await admin`insert into item_aliases (alias, item_id) values ('neela pen', ${oldItem.id})`;
-        expect(await data.listAliases()).toEqual([{ alias: "neela pen", item_id: oldItem.id }]);
-      } finally {
-        await admin`drop table item_aliases`;
+      const bill = await save(2, [line(recit, "sau rubber Doms paanch wala", true), line(recit, "do sau rubber doms paanch wala", true)]);
+      expect(await data.listAliases()).toEqual([{ alias: "ruber doms 5/-", item_id: recit.id }]);
+      expect((await admin`select invoice_id from item_aliases`)[0].invoice_id).toBe(bill.id);
+      for (const phrase of ["sau rubber Doms paanch wala", "सौ रबर डोम्स पांच वाला"]) {
+        expect(await next(phrase)).toMatchObject({ status: "sure", item_id: recit.id });
       }
+
+      await save(3, [line(recit, "sau rubber Doms paanch wala", true), line(cubo, "सौ रबर डोम्स पांच वाला", true)]);
+      const { status, choices } = await next("sau rubber Doms paanch wala");
+      expect(status).toBe("ask");
+      // The latest pick is offered first.
+      expect(choices.map((c) => c.id)).toEqual([cubo.id, recit.id]);
+    });
+
+    test("words too general to mean one item are not remembered", async () => {
+      const before = await data.listAliases();
+      const line = (heard) => ({ item_id: oldItem.id, name: "PEN", qty: 1, unit: "pc", unit_price: 6, heard, picked: true });
+      await data.createBill({
+        save_key: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb09", customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10",
+        lines: ["10 Doms pencil", "das Fevicol", "5 A4 rim", "100 5 wala", null].map(line),
+      });
+      expect(await data.listAliases()).toEqual(before);
     });
   });
 }

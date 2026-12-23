@@ -173,6 +173,7 @@ describe("row helpers", () => {
       rate_from: "said",
       status: "sure",
       choices: [],
+      picked: true,
     });
 
     const [sureRow] = addLineRow(index, [], "sau natraj 621 pencil", "k2");
@@ -528,6 +529,18 @@ test("stepping through open questions goes down the bill and starts again at the
   expect(nextQuestion(rows, "4").key).toBe("5");
   expect(nextQuestion(rows, "5").key).toBe("2");
   expect(nextQuestion([{ key: "1", status: "sure", choices: [] }], null)).toBeNull();
+});
+
+test("an item a person picked stays marked through a reload and on to the save, but a match by the app is not marked", () => {
+  const [ask] = addLineRow(index, [], "sau rubber doms paanch wala", "r1");
+  const [sure] = addLineRow(index, [], "sau natraj 621 pencil", "r2");
+  const picked = pickRowItem(ask, items.find((item) => item.id === 1436));
+  const draft = { save_key: "550e8400-e29b-41d4-a716-446655440000", customer_id: null, invoice_no: "", invoice_date: "2026-12-22", from_bill: null, rows: [picked, sure] };
+  const restored = restoreDraft(serializeDraft(draft), { itemsById: new Map(items.map((item) => [item.id, item])), index, customersById: new Map(), defaultDate: "2026-12-23" });
+  for (const each of [draft, restored]) expect(buildBillPayload(each).lines.map((line) => line.picked === true)).toEqual([true, false]);
+
+  // Changing the quantity or rate afterwards is still the same pick; using it once only is not one.
+  expect(buildBillPayload({ ...draft, rows: [editRowRate(editRowQty(picked, "5"), "4"), markRowOnce(picked, "Special rubber")] }).lines.map((line) => line.picked === true && line.item_id !== null)).toEqual([true, false]);
 });
 
 test("a one-off item does not keep the saved rate of the item it replaced", () => {

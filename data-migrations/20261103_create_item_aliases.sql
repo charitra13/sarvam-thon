@@ -1,7 +1,6 @@
 -- Shop-confirmed slip spellings for inventory items (e.g. "pen doms inakstra" -> one SKU).
--- Not run automatically: the app reads and writes aliases only after this table exists.
--- Rows are added only when a person picks an item for a slip line and ticks "remember" at save.
--- Apply on a branch first; roll back with: drop table item_aliases;
+-- No need to run this by hand since 2.1.0: init() in lib/data.js creates the same table.
+-- Rows are added when a bill is saved with an item a person picked for a line.
 
 create table if not exists item_aliases (
   id serial primary key,
