@@ -176,7 +176,7 @@ describe("unsure", () => {
     "rate", "teen rupaye rate", "rate teen rupaye kar do", "rate teen rupaye, sau rubber", "rate teen wala", "rate zero", "rate 3 50", "bill", "bill do", "pehla sau", "hata do rubber",
     // Two quantities for one name.
     "Sau, do sau rubber", "सौ, पचास रबर", "sau aur pachaas rubber", "sau rubber, do sau", "sau do sau rubber",
-    "rubber Doms", "ਸੌ rubber",
+    "rubber Doms", "ਸੌ rubber", "ਸੌ hata do",
   ])("%s", (text) => {
     expect(read(text)).toEqual([{ type: "unsure", text }]);
   });
