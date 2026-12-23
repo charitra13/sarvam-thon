@@ -1,0 +1,430 @@
+import { describe, expect, test } from "bun:test";
+import { buildIndex } from "../lib/catalog.js";
+import {
+  addLineRow,
+  buildBillPayload,
+  computeBillSummary,
+  createDraft,
+  editRowQty,
+  editRowRate,
+  editRowUnit,
+  findErrorRowIndex,
+  hasDraftConflict,
+  isDraftEmpty,
+  normalizeFromBill,
+  parseParamId,
+  pickRowItem,
+  removeRow,
+  restoreDraft,
+  serializeDraft,
+  useRowOnce,
+} from "../lib/draft.js";
+import catalogRows from "./fixtures/catalog.json";
+
+const items = catalogRows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name, category, unit, sell_price }));
+const index = buildIndex(items);
+
+describe("parseParamId", () => {
+  test("accepts positive integer strings and rejects arrays, blanks, and invalid values", () => {
+    expect(parseParamId("42")).toBe(42);
+    expect(parseParamId(" 7 ")).toBe(7);
+    expect(parseParamId(["1", "2"])).toBeNull();
+    expect(parseParamId("0")).toBeNull();
+    expect(parseParamId("-3")).toBeNull();
+    expect(parseParamId("12abc")).toBeNull();
+    expect(parseParamId("2147483648")).toBeNull();
+    expect(parseParamId(undefined)).toBeNull();
+    expect(parseParamId("")).toBeNull();
+  });
+});
+
+describe("normalizeFromBill and createDraft", () => {
+  test("creates a corrected copy only for cancelled bills with empty invoice number", () => {
+    expect(normalizeFromBill(null)).toBeNull();
+    expect(normalizeFromBill({ id: 9, cancelled_at: null, lines: [] })).toBeNull();
+
+    const cancelled = {
+      id: 12,
+      invoice_no: "B-104",
+      invoice_date: "2026-12-20",
+      cancelled_at: "2026-12-21T10:00:00Z",
+      customer_id: 3,
+      lines: [
+        { id: 1, item_id: 1896, name: "Natraj Pencil 621", qty: 10, unit: "pc", unit_price: 2.5, heard: "10 natraj 621" },
+        { id: 2, item_id: null, name: "Custom tape", qty: 2, unit: "roll", unit_price: 15, heard: "2 custom tape" },
+      ],
+    };
+
+    const fromBill = normalizeFromBill(cancelled);
+    expect(fromBill).toEqual({
+      id: 12,
+      label: "B-104",
+      customer_id: 3,
+      invoice_date: "2026-12-20",
+      lines: [
+        { item_id: 1896, name: "Natraj Pencil 621", qty: 10, unit: "pc", unit_price: 2.5, heard: "10 natraj 621" },
+        { item_id: null, name: "Custom tape", qty: 2, unit: "roll", unit_price: 15, heard: "2 custom tape" },
+      ],
+    });
+
+    let seq = 0;
+    const draft = createDraft({
+      defaultDate: "2026-12-23",
+      saveKey: "11111111-1111-4111-8111-111111111111",
+      fromBill,
+      makeKey: () => `row-${++seq}`,
+    });
+    expect(draft).toEqual({
+      save_key: "11111111-1111-4111-8111-111111111111",
+      customer_id: 3,
+      invoice_no: "",
+      invoice_date: "2026-12-20",
+      from_bill: { id: 12, label: "B-104" },
+      rows: [
+        {
+          key: "row-1",
+          heard: "10 natraj 621",
+          qty: 10,
+          unit: "pc",
+          item_id: 1896,
+          name: "Natraj Pencil 621",
+          unit_price: 2.5,
+          rate_from: "said",
+          status: "sure",
+          choices: [],
+        },
+        {
+          key: "row-2",
+          heard: "2 custom tape",
+          qty: 2,
+          unit: "roll",
+          item_id: null,
+          name: "Custom tape",
+          unit_price: 15,
+          rate_from: "said",
+          status: "once",
+          choices: [],
+        },
+      ],
+    });
+
+    expect(createDraft({
+      defaultDate: "2026-12-23",
+      customerId: 5,
+      saveKey: "22222222-2222-4222-8222-222222222222",
+    })).toEqual({
+      save_key: "22222222-2222-4222-8222-222222222222",
+      customer_id: 5,
+      invoice_no: "",
+      invoice_date: "2026-12-23",
+      from_bill: null,
+      rows: [],
+    });
+  });
+});
+
+describe("row helpers", () => {
+  test("addLineRow adds a matched or ask row and ignores blank lines", () => {
+    expect(addLineRow(index, [], "   ", "k1")).toEqual([]);
+
+    const rows = addLineRow(index, [], "sau natraj 621 pencil", "k1");
+    expect(rows).toEqual([
+      {
+        key: "k1",
+        heard: "sau natraj 621 pencil",
+        qty: 100,
+        unit: "pc",
+        item_id: 1896,
+        name: "Natraj Pencil 621",
+        unit_price: 2.76,
+        rate_from: "saved",
+        status: "sure",
+        choices: [],
+      },
+    ]);
+
+    const withAsk = addLineRow(index, rows, "10 doms triangle eraser", "k2");
+    expect(withAsk.length).toBe(2);
+    expect(withAsk[1].status).toBe("ask");
+    expect(withAsk[1].choices.length).toBe(3);
+  });
+
+  test("preserves edited quantity and rate when picking an item and clears saved rate mark", () => {
+    const [askRow] = addLineRow(index, [], "10 doms triangle eraser", "k1");
+    const editedQty = editRowQty(askRow, "24");
+    const editedRate = editRowRate(editedQty, "4.5");
+    expect(editedRate.qty).toBe(24);
+    expect(editedRate.unit_price).toBe(4.5);
+    expect(editedRate.rate_from).toBe("said");
+
+    const jar = items.find((i) => i.id === 1438);
+    const picked = pickRowItem(editedRate, jar);
+    expect(picked).toEqual({
+      key: "k1",
+      heard: "10 doms triangle eraser",
+      qty: 24,
+      unit: "jar",
+      item_id: 1438,
+      name: "Doms Triangle Eraser",
+      unit_price: 4.5,
+      rate_from: "said",
+      status: "sure",
+      choices: [],
+    });
+
+    const [sureRow] = addLineRow(index, [], "sau natraj 621 pencil", "k2");
+    expect(sureRow.rate_from).toBe("saved");
+    const changed = editRowRate(sureRow, "3.25");
+    expect(changed.unit_price).toBe(3.25);
+    expect(changed.rate_from).toBe("said");
+    expect(editRowRate(sureRow, "").unit_price).toBeNull();
+    expect(editRowRate(sureRow, "").rate_from).toBeNull();
+    expect(editRowQty(sureRow, "0").qty).toBeNull();
+    expect(editRowQty(sureRow, "2.5").qty).toBeNull();
+    expect(editRowUnit(sureRow, " box ").unit).toBe("box");
+    expect(editRowUnit(sureRow, "  ").unit).toBeNull();
+
+    const clearedRate = editRowRate(sureRow, "");
+    expect(pickRowItem(clearedRate, jar)).toMatchObject({
+      key: "k2",
+      qty: 100,
+      item_id: 1438,
+      unit_price: 150,
+      rate_from: "saved",
+    });
+
+    const zeroRate = editRowRate(askRow, "0");
+    expect(pickRowItem(zeroRate, jar)).toMatchObject({
+      key: "k1",
+      unit_price: 0,
+      rate_from: "said",
+    });
+  });
+
+  test("useRowOnce marks custom row with null item_id and removeRow drops by key", () => {
+    const [noneRow] = addLineRow(index, [], "10 special ribbon", "k1");
+    const once = useRowOnce(noneRow, "Special Ribbon");
+    expect(once).toEqual({
+      key: "k1",
+      heard: "10 special ribbon",
+      qty: 10,
+      unit: null,
+      item_id: null,
+      name: "Special Ribbon",
+      unit_price: null,
+      rate_from: null,
+      status: "once",
+      choices: [],
+    });
+
+    const rows = [once, { ...once, key: "k2", name: "Keep me" }];
+    expect(removeRow(rows, "k1")).toEqual([{ ...once, key: "k2", name: "Keep me" }]);
+  });
+});
+
+describe("serializeDraft and restoreDraft", () => {
+  const itemsById = new Map(items.map((item) => [item.id, item]));
+  const customersById = new Map([[3, { id: 3, name: "Verma Book Depot", phone: "98720" }]]);
+
+  test("round-trips a draft using compact choice ids", () => {
+    const [askRow] = addLineRow(index, [], "10 doms triangle eraser", "r1");
+    const [sureRow] = addLineRow(index, [], "sau natraj 621 pencil", "r2");
+    const draft = {
+      save_key: "33333333-3333-4333-8333-333333333333",
+      customer_id: 3,
+      invoice_no: "P-9",
+      invoice_date: "2026-12-22",
+      from_bill: null,
+      rows: [askRow, sureRow],
+    };
+
+    const raw = serializeDraft(draft);
+    const parsed = JSON.parse(raw);
+    expect(parsed.version).toBe(1);
+    expect(parsed.rows[0].choices).toBeUndefined();
+    expect(parsed.rows[0].choice_ids).toEqual(askRow.choices.map((c) => c.id));
+
+    const restored = restoreDraft(raw, {
+      itemsById,
+      index,
+      customersById,
+      defaultDate: "2026-12-23",
+      makeKey: () => "fallback-key",
+    });
+    expect(restored).toEqual(draft);
+  });
+
+  test("rejects damaged, outdated, or wrong-shape drafts", () => {
+    const opts = {
+      itemsById,
+      index,
+      customersById,
+      defaultDate: "2026-12-23",
+      makeKey: () => "44444444-4444-4444-8444-444444444444",
+    };
+    expect(restoreDraft(null, opts)).toBeNull();
+    expect(restoreDraft("{bad json", opts)).toBeNull();
+    expect(restoreDraft(JSON.stringify({ version: 99, rows: [] }), opts)).toBeNull();
+    expect(restoreDraft(JSON.stringify({ version: 1, rows: "not-an-array" }), opts)).toBeNull();
+    expect(restoreDraft(JSON.stringify({ version: 1, rows: [null] }), opts)).toBeNull();
+  });
+
+  test("re-asks rows pointing to deleted items, clears missing customer, and heals bad date or save key", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      save_key: "not-a-uuid",
+      customer_id: 99999,
+      invoice_no: "",
+      invoice_date: "2026-02-31",
+      from_bill: null,
+      rows: [
+        {
+          key: "r1",
+          heard: "10 doms triangle eraser",
+          qty: 10,
+          unit: "jar",
+          item_id: 999999,
+          name: "Old Deleted Eraser",
+          unit_price: 150,
+          rate_from: "saved",
+          status: "sure",
+          choice_ids: [],
+        },
+        {
+          key: "r2",
+          heard: "5 natraj 621 pencil",
+          qty: 5,
+          unit: "pc",
+          item_id: 999998,
+          name: "Old Deleted Pencil",
+          unit_price: 3.5,
+          rate_from: "said",
+          status: "sure",
+          choice_ids: [],
+        },
+        {
+          key: "r3",
+          heard: "2 custom ribbon",
+          qty: 2,
+          unit: "roll",
+          item_id: null,
+          name: "Custom Ribbon",
+          unit_price: 20,
+          rate_from: "said",
+          status: "once",
+          choice_ids: [],
+        },
+        {
+          key: "r4",
+          heard: "10 doms triangle eraser",
+          qty: 10,
+          unit: null,
+          item_id: null,
+          name: "doms triangle eraser",
+          unit_price: null,
+          rate_from: null,
+          status: "ask",
+          choice_ids: [888888],
+        },
+      ],
+    });
+
+    const restored = restoreDraft(raw, {
+      itemsById,
+      index,
+      customersById,
+      defaultDate: "2026-12-23",
+      makeKey: () => "55555555-5555-4555-8555-555555555555",
+    });
+
+    expect(restored.save_key).toBe("55555555-5555-4555-8555-555555555555");
+    expect(restored.customer_id).toBeNull();
+    expect(restored.invoice_date).toBe("2026-12-23");
+
+    expect(restored.rows[0].item_id).toBeNull();
+    expect(restored.rows[0].status).toBe("ask");
+    expect(restored.rows[0].choices.length).toBeGreaterThan(0);
+    expect(restored.rows[0].unit_price).toBeNull();
+    expect(restored.rows[0].rate_from).toBeNull();
+    expect(restored.rows[0].qty).toBe(10);
+    expect(restored.rows[0].unit).toBe("jar");
+
+    expect(restored.rows[1].item_id).toBeNull();
+    expect(restored.rows[1].status).toBe("ask");
+    expect(restored.rows[1].unit_price).toBe(3.5);
+    expect(restored.rows[1].rate_from).toBe("said");
+    expect(restored.rows[1].choices.map((c) => c.id)).toContain(1896);
+
+    expect(restored.rows[2]).toEqual({
+      key: "r3",
+      heard: "2 custom ribbon",
+      qty: 2,
+      unit: "roll",
+      item_id: null,
+      name: "Custom Ribbon",
+      unit_price: 20,
+      rate_from: "said",
+      status: "once",
+      choices: [],
+    });
+
+    expect(restored.rows[3].status).toBe("ask");
+    expect(restored.rows[3].choices.length).toBe(3);
+  });
+});
+
+describe("summary, payload, conflict, and error helpers", () => {
+  test("computes exact paise total and counts unanswered and incomplete rows", () => {
+    const rows = [
+      { key: "1", status: "sure", name: "Pen", qty: 1, unit_price: 0.1 },
+      { key: "2", status: "sure", name: "Pencil", qty: 1, unit_price: 0.2 },
+      { key: "3", status: "ask", name: "Eraser", qty: 10, unit_price: 5 },
+      { key: "4", status: "none", name: "Mystery", qty: null, unit_price: null },
+      { key: "5", status: "once", name: "Tape", qty: 2, unit_price: null },
+      { key: "6", status: "once", name: "  ", qty: 2, unit_price: 10 },
+    ];
+    expect(computeBillSummary(rows)).toEqual({
+      total: 70.3,
+      lineCount: 6,
+      unresolvedCount: 2,
+      incompleteCount: 2,
+    });
+  });
+
+  test("builds validateBill payload and extracts 0-based line error index", () => {
+    const payload = buildBillPayload({
+      save_key: "66666666-6666-4666-8666-666666666666",
+      customer_id: 2,
+      invoice_no: " P-10 ",
+      invoice_date: "2026-12-23",
+      rows: [
+        { key: "r1", heard: "2 pen", qty: 2, unit: "pc", item_id: 11, name: "Pen", unit_price: 10, rate_from: "saved", status: "sure", choices: [] },
+      ],
+    });
+    expect(payload).toEqual({
+      save_key: "66666666-6666-4666-8666-666666666666",
+      customer_id: 2,
+      invoice_no: " P-10 ",
+      invoice_date: "2026-12-23",
+      lines: [
+        { item_id: 11, name: "Pen", qty: 2, unit: "pc", unit_price: 10, heard: "2 pen" },
+      ],
+    });
+
+    expect(findErrorRowIndex("Line 4: enter a valid rate.")).toBe(3);
+    expect(findErrorRowIndex("Pick a customer.")).toBeNull();
+  });
+
+  test("detects empty drafts and link conflicts without flagging a refresh of the same link", () => {
+    const empty = { customer_id: null, invoice_no: "  ", from_bill: null, rows: [] };
+    expect(isDraftEmpty(empty)).toBe(true);
+    expect(hasDraftConflict(empty, { fromBill: { id: 12 }, initialCustomerId: null })).toBeNull();
+
+    const copyDraft = { customer_id: 3, invoice_no: "", from_bill: { id: 12, label: "B-12" }, rows: [{ key: "1" }] };
+    expect(isDraftEmpty(copyDraft)).toBe(false);
+    expect(hasDraftConflict(copyDraft, { fromBill: { id: 12, label: "B-12" }, initialCustomerId: null })).toBeNull();
+    expect(hasDraftConflict(copyDraft, { fromBill: { id: 13, label: "B-13" }, initialCustomerId: null })).toBe("from");
+    expect(hasDraftConflict(copyDraft, { fromBill: null, initialCustomerId: 3 })).toBeNull();
+    expect(hasDraftConflict(copyDraft, { fromBill: null, initialCustomerId: 9 })).toBe("customer");
+  });
+});
