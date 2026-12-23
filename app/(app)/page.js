@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { listInvoices } from "../../lib/data.js";
+import { searchBills } from "../../lib/data.js";
 import styles from "../../components/pages.module.css";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ const money = (value) => `₹${value.toLocaleString("en-IN", { maximumFractionDi
 const date = (value) => new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
 export default async function BillsPage() {
-  const invoices = await listInvoices();
+  const { bills: invoices } = await searchBills();
   return (
     <>
       <header className="page-head"><h1>Bills</h1></header>

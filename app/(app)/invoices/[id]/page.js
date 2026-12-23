@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getInvoice } from "../../../../lib/data.js";
+import { getBill } from "../../../../lib/data.js";
 import styles from "../../../../components/pages.module.css";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ const date = (value) => new Date(value).toLocaleDateString("en-IN", { day: "nume
 export default async function BillPage({ params }) {
   const { id } = await params;
   if (!/^\d+$/.test(id) || Number(id) < 1 || Number(id) > 2147483647) notFound();
-  const invoice = await getInvoice(id);
+  const invoice = await getBill(id);
   if (!invoice) notFound();
   const bill = invoice.invoice_no || `Bill ${invoice.id}`;
 
