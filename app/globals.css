@@ -60,8 +60,6 @@ h3 { font-size: 1.05rem; }
 .mono, .num { font-family: var(--font-mono), ui-monospace, monospace; font-variant-numeric: tabular-nums; }
 .num { text-align: right; white-space: nowrap; }
 .muted { color: var(--ink-soft); }
-.debit { color: var(--red); }
-.credit { color: var(--green); }
 .eyebrow {
   font: 500 .7rem/1 var(--font-mono), monospace;
   letter-spacing: .14em;
@@ -141,12 +139,6 @@ h3 { font-size: 1.05rem; }
 /* ---------- Page heading ---------- */
 .page-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; margin-bottom: 28px; }
 .page-head h1 { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.02; }
-.page-head .annot {
-  margin: 4px 0 0;
-  font-family: var(--font-hand), cursive;
-  font-size: 1rem;
-  color: var(--blue);
-}
 
 /* ---------- Surfaces ---------- */
 .sheet {
@@ -246,10 +238,7 @@ h3 { font-size: 1.05rem; }
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Cfilter id='s'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.4 2.1'/%3E%3C/filter%3E%3Crect width='60' height='60' filter='url(%23s)'/%3E%3C/svg%3E");
   white-space: nowrap;
 }
-.stamp--paid { --c: var(--green); }
 .stamp--due { --c: var(--red); transform: rotate(2deg); }
-.stamp--dispatched { --c: var(--blue); }
-.stamp--pending { --c: var(--amber); transform: rotate(-1.5deg); }
 .stamp--big { font-size: 1.05rem; padding: 4px 14px; border-width: 3px; }
 @keyframes thunk {
   0% { transform: scale(1.8) rotate(-12deg); opacity: 0; }
@@ -280,4 +269,53 @@ h3 { font-size: 1.05rem; }
   .nav a.nav__cta { margin-top: 0; }
   .binding__foot { margin: 0 0 0 auto; padding: 0; }
   .main { padding: 28px 16px 64px 30px; background-size: auto; }
+}
+
+/* ---------- Print (A4 bill output) ---------- */
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  html, body {
+    min-height: auto;
+    background: #fff;
+    color: #000;
+  }
+  body::after { display: none; }
+  .shell { display: block; min-height: auto; }
+  .binding, .no-print { display: none !important; }
+  .main {
+    padding: 0;
+    background: none;
+    min-width: 0;
+  }
+  .main > * { max-width: none; }
+  .sheet {
+    background: #fff;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+  .table-wrap {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  .ledger { color: #000; }
+  .ledger thead { display: table-header-group; }
+  .ledger tr { break-inside: avoid; page-break-inside: avoid; }
+  .ledger tbody tr:hover { background: transparent; }
+  .ledger a { text-decoration: none; border-bottom: 0; color: inherit; }
+  .stamp {
+    mask-image: none;
+    -webkit-mask-image: none;
+    transform: none;
+    opacity: 1;
+    color: #000;
+    border-color: #000;
+    animation: none;
+  }
+  .rise { animation: none; }
 }
