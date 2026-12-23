@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { validateBill } from "../lib/bill.js";
 import * as data from "../lib/data.js";
 
 // Logs the real error server-side and hands the UI a friendly message.
@@ -13,32 +14,72 @@ async function attempt(message, fn) {
   }
 }
 
-const toInt = (v) => Number.parseInt(v, 10);
-const toMoney = (v) => Math.round(Number(v) * 100) / 100;
+export async function saveBillAction(payload) {
+  return attempt("Could not save the bill.", async () => {
+    const { bill, error } = validateBill(payload);
+    if (error) return { error };
+    const { id } = await data.createBill(bill);
+    revalidatePath("/", "layout");
+    return { id };
+  });
+}
+
+export async function cancelBillAction(id) {
+  return attempt("Could not cancel the bill.", async () => {
+    const cancelled = await data.cancelBill(id);
+    if (!cancelled) return { error: "Bill not found or already cancelled." };
+    revalidatePath("/", "layout");
+    return { ok: true };
+  });
+}
+
+export async function addCustomerAction(input) {
+  return attempt("Could not add the customer.", async () => {
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      return { error: "Enter the customer name." };
+    }
+    const name = typeof input.name === "string" ? input.name.trim() : "";
+    if (!name || name.length > 200) return { error: "Enter a valid customer name." };
+    if (input.phone !== null && input.phone !== undefined && (typeof input.phone !== "string" || input.phone.trim().length > 40)) {
+      return { error: "Phone number must be 40 characters or fewer." };
+    }
+    if (input.address !== null && input.address !== undefined && (typeof input.address !== "string" || input.address.trim().length > 500)) {
+      return { error: "Address must be 500 characters or fewer." };
+    }
+    const result = await data.addCustomer(input);
+    if (result.error) return result;
+    revalidatePath("/", "layout");
+    return result;
+  });
+}
 
 export async function updateItemAction(_prev, formData) {
-  const id = toInt(formData.get("id"));
-  const sell_price = toMoney(formData.get("sell_price"));
-  if (!id || !(sell_price >= 0)) return { error: "Enter a valid rate." };
   return attempt("Could not update the item.", async () => {
-    await data.updateItem({ id, sell_price });
+    if (!(formData instanceof FormData)) return { error: "Could not update the item." };
+    const id = formData.get("id");
+    const name = formData.has("name") ? String(formData.get("name") ?? "").trim().toUpperCase() : undefined;
+    const unit = formData.has("unit") ? String(formData.get("unit") ?? "").trim() : undefined;
+    const sell_price = formData.get("sell_price");
+    const result = await data.updateItem({ id, name, unit, sell_price });
+    if (result.error) return result;
     revalidatePath("/", "layout");
     return { ok: true };
   });
 }
 
 export async function addItemAction(_prev, formData) {
-  const name = String(formData.get("name") ?? "").trim().toUpperCase();
-  const item = {
-    name,
-    category: String(formData.get("category") ?? "").trim() || "Uncategorized",
-    unit: String(formData.get("unit") ?? "").trim() || "pc",
-    sell_price: toMoney(formData.get("sell_price")) || 0,
-  };
-  if (!name) return { error: "Add the item name." };
   return attempt("Could not add the item.", async () => {
-    await data.addItem(item);
+    if (!(formData instanceof FormData)) return { error: "Could not add the item." };
+    const item = {
+      name: String(formData.get("name") ?? "").trim().toUpperCase(),
+      category: String(formData.get("category") ?? "").trim() || "Uncategorized",
+      unit: String(formData.get("unit") ?? "").trim() || "pc",
+      sell_price: formData.get("sell_price"),
+    };
+    if (!item.name) return { error: "Add the item name." };
+    const result = await data.addItem(item);
+    if (result.error) return result;
     revalidatePath("/", "layout");
-    return { ok: true };
+    return { ok: true, item: result.item };
   });
 }
