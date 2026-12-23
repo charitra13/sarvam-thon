@@ -1,45 +1,124 @@
 # Spec: voice entry for bills
 
-Written 24 December 2026 against `development` at `d875d3d`. Ships as version 2.1.0.
+Agreed with the user on 24 December 2026, against `development` at `d875d3d`. Ships as version 2.1.0
+in one pull request.
 
 ## Goal
 
-Someone at the counter fills a bill by talking. They pick the customer, tap **Speak**, and say
-"sau rubber Doms paanch wala". The line appears on the bill, or the app asks "Did you mean…?", and
-they say the next one. Typing keeps working exactly as it does now, in the same bill.
+Someone at the counter fills a whole bill by talking. They tap the mic once, say "party Verma Book
+Depot", then "sau rubber Doms paanch wala", then the next item. Lines appear as they speak. They tap
+again, or say "bill poora", and see the finished bill with its final total. They tap **Save**.
 
 The shop writes 10,000 to 20,000 handwritten bills a year and keeps them to settle disputes. So a
-wrong quantity or item that nobody notices is worse than an extra question.
+wrong quantity, item or customer that nobody notices is worse than an extra question.
 
 ## Words used here
 
+- **composer**: the bar at the bottom of the New bill screen. It takes voice and typing.
 - **clip**: one recording, normally one bill line.
 - **question**: a row with status `ask` or `none`, as in `lib/draft.js`.
-- **Heard list**: a new strip above the line box, showing speech that did not become a row.
+- **Heard list**: a strip above the line box, showing speech that did not become a row.
+- **final bill**: the last view of the New bill screen, before saving.
 
 ## Rules that decide arguments
 
-1. **Nothing spoken disappears silently.** Every clip ends as a row, a change to a row, an entry in
+1. **Nothing spoken disappears silently.** Every clip ends as a row, a change to the bill, an entry in
    the Heard list, or a failed clip with Retry and Discard.
 2. **Uncertain means ask.** Voice goes through the same `draftLine` as typing. No language model picks
-   items, quantities or rates.
+   items, customers, quantities or rates.
 3. **Spoken order is kept.** "Nahi, do sau" must change the line said just before it, even if its clip
    comes back from the server first.
 4. **A person taps Save.** There is no spoken save.
-5. **Audio is not stored** by the app. The words are, in `invoice_items.raw_text`, as for typed lines.
+5. **A total is called final only when nothing is open**: no question, missing quantity or rate, clip in
+   progress, failed clip or Heard entry, and a customer is chosen.
+6. **Audio is not stored** by the app. The words are, in `invoice_items.raw_text`, as for typed lines.
+
+## What the person sees
+
+### The composer
+
+One bar at the bottom on phone, tablet and computer: mic button, line box, **Add**, a small running
+subtotal, and the customer's name. The name is there because the customer card scrolls out of sight on
+a long bill; tapping it opens the customer picker.
+
+| Gesture | Effect |
+|---|---|
+| Tap the mic | Starts listening. Each pause ends a line and listening goes on. |
+| Tap again, or say "bill poora" | Ends it: finish the clips in progress, settle what is open, show the final bill. |
+| Hold the mic | Records one item, added on release, like a WhatsApp voice note. For a noisy shop, and for answering a question once listening has ended. |
+| **Done**, shown when the mic is off and the bill has rows | Goes to the final bill, for a typed bill. |
+
+- A press shorter than 300 ms is a tap. While listening, any press is a tap.
+- If a press brings up the browser's permission prompt, the hold is lost. Once allowed, a tap starts
+  listening; a hold says "Hold again to speak".
+- The button shows its state in words as well as colour: Speak, Listening, Writing. It says Listening
+  only once the microphone is really on, so the first word is not cut off.
+- On computers F2 does the same as the button, tap and hold, also while typing in the line box. Only
+  Ctrl+K and ⌘K are taken today.
+- Phones and tablets get a large mic button. Tablets and computers show quantity, rate and amount in
+  columns. Nothing may need hover.
+
+Listening also stops, **without** going to the final bill, when nothing has been added or changed for 3
+minutes, the tab is hidden, the phone locks, or the page is left. The bill stays as it is. The 3
+minutes count from the last clip that did something, so shop chatter doesn't keep the microphone on.
+
+### Unsure items
+
+Listening never stops for a question. The row is marked, and "pehla", "doosra" or a tap answers it at
+any time. After ending, the app goes through what is left from the top, using the `guideKey` order that
+Save uses today, then asks for the customer if there is none.
+
+### Customer
+
+"Party" or "customer" and then a name, at any point in the bill. Saying it again changes the customer.
+
+- One clear match: filled in, with a toast that has **Change**.
+- Two or more close: up to three choices, as for an item. The present customer stays until one is picked.
+- Nothing close: the add-customer form opens with the words heard, for the person to fix the spelling
+  and tap Add. **Voice never creates a customer by itself.**
+
+The words after "party" are needed because a shop's name could otherwise be read as an item.
+
+### Final bill
+
+It is the same page, not a new one. The mic is off. It shows the customer's name large, every row (still
+editable), extra charges, round-off, a large total, **Add more** and **Save bill**. Add more, or
+tapping the mic, goes back to the composer. Save opens the saved bill with Print and New bill, as today.
+
+- **Extra charges** are typed as a name and an amount, such as "Packing 80". Up to 10.
+- **Round off** is automatic, to the nearest rupee, with exactly 50 paise dropped: 6,902.50 becomes
+  6,902 and 6,902.51 becomes 6,903. It is its own line, so the items still add up in a dispute.
+
+### Toasts
+
+At the top centre, one at a time, because new rows, the total and the mic are all at the bottom.
+
+| Toast | Stays |
+|---|---|
+| Customer set by voice, with **Change** | 8 seconds |
+| Spoken correction, such as "Line 4: quantity is now 200", with **Undo** | 8 seconds |
+| Mic turned off by itself, and why | 3 seconds |
+| Connection lost | 3 seconds |
+
+A new row gets no toast, because it is already visible. Questions, unclear speech and failed clips are
+never only a toast: they stay on the page. A toast never takes focus. `BillForm` already announces
+changes to screen readers through `announce`; don't announce the same thing twice.
 
 ## Facts that are easy to miss
 
 - **Merging to `development` deploys the live site.** It is Vercel's production branch.
-- **Preview deployments use the live database.** Production, Preview and Development share one
-  `DATABASE_URL`, and `ensureDb()` creates tables on the first request. See "Needed from the user".
+- **Preview deployments use the live database** until step 0 is done. Production, Preview and
+  Development share one `DATABASE_URL`, and `ensureDb()` changes tables on the first request.
 - **Run locally with** `DATABASE_URL=<local Postgres> bun run dev`. A variable set on the command line
-  beats `.env.local`, which may still point at a deleted database.
+  beats `.env.local`, which may still point at a deleted database. Never open or edit `.env*` files.
 - **`SARVAM_API_KEY` is set on Vercel** for Production and Preview only, and can't be read back. It is
   from early November, and has not been checked since for access or credit.
 - **Browsers allow the microphone only on HTTPS or `localhost`**, so a phone can't use a plain
   `http://192.168…` address.
 - `addLine(text)` in `components/BillForm.js` was written as the entry point for spoken lines too.
+- `@base-ui/react`, already installed, has a Toast with `limit` and `timeout`. The app has no toasts yet.
+- No item name in `tests/fixtures/catalog.json` contains "party", "customer", "bill", "total" or
+  "poora", so those words are safe as commands.
 - `docs.sarvam.ai/llms.txt` has rules for agents that override training data. Read it before writing
   the request.
 
@@ -49,12 +128,9 @@ wrong quantity or item that nobody notices is worse than an extra question.
 
 `POST https://api.sarvam.ai/speech-to-text` with `model=saaras:v4`, `language_code=hi-IN`,
 `keyterms` and `mode`. Clips can be up to 30 seconds. One `fetch` with `FormData` is enough, so the
-SDK is not needed.
+SDK is not needed. The realtime WebSocket would need our own relay to keep the key off the browser.
 
-The realtime WebSocket shows words while someone speaks, but the key can't go to the browser, so it
-would need our own socket relay. Words appearing two seconds sooner don't justify that.
-
-### `mode=verbatim`, to be confirmed in step 1
+### `mode=verbatim`, to be confirmed by the voice test
 
 It writes numbers as words, in Hindi script. That matters because a quantity is often said right
 before a price:
@@ -67,18 +143,13 @@ before a price:
 
 `parseLine` was run on every Hindi-script number word it knows (117), every number from 100 to 999
 (900), and 48 pairs of a quantity next to "N वाला". All were right. That tests our parser, not
-Sarvam's hearing.
+Sarvam's hearing. Keep the mode in one constant, so the voice test can change it.
 
-`verbatim` also keeps filler words, so those are stripped in step 2.
+### Two ways to record, sharing everything after the clip
 
-### Two ways to use the microphone, sharing everything after the clip
-
-- **Tap per line** (step 3): tap Speak, say the line, tap Done. It uses the browser's `MediaRecorder`,
-  adds no dependency, and works in a noisy shop.
-- **Hands-free** (step 5): tap once; each pause ends a line and listening continues. This is what the
-  shop asked for. It uses `@ricky0123/vad-web`, a speech detector that runs in the browser.
-
-Tap per line stays as the fallback when hands-free can't load or the shop is too loud.
+- **Hold** uses the browser's `MediaRecorder` and adds no dependency.
+- **Tap** uses `@ricky0123/vad-web`, a speech detector that runs in the browser. If it can't load, say so
+  and leave hold working.
 
 ### Remember what people pick
 
@@ -91,18 +162,32 @@ stationery item (579) from `tests/fixtures/catalog.json`:
 | First 3 words | 338 | 9 | 232 |
 | First 2 words | 207 | 4 | 368 |
 
-People shorten names, and answering a question on most lines would make voice slower than paper.
-Step 4 therefore matters as much as the microphone.
+People shorten names, and answering a question on most lines would make voice slower than paper. So
+remembered choices matter as much as the microphone.
 
-## How speech is read
+## Modules
 
-New pure module `lib/spoken.js`. It takes the transcript plus two facts (is a question open, is there
-a last row) and returns ordered actions: `line`, `answer`, `remove`, `qty`, `rate`, `unsure`.
+Keep logic in pure modules with tests, and `BillForm.js` (already about 1,000 lines) thin.
+
+| Module | Contract |
+|---|---|
+| `lib/bill.js` | `billTotals(lines, charges)` → `{ subtotal, charges, round_off, total }`, worked out in paise. `validateBill` checks `charges` (`[{ name, amount }]`, at most 10, name 1–60 characters, amount above 0 with at most 2 decimals) and returns `charges`, `round_off` and `total`. The server never accepts a round-off or total from the browser. |
+| `lib/draft.js` | `draft.charges` is saved, restored and copied into corrected bills. It is optional and the draft version stays 1, so a bill open during the upgrade survives. `computeBillSummary(rows, charges)` returns `subtotal` for the running figure and `total` for the final one. |
+| `lib/spoken.js` | `readSpoken(text, { index, hasQuestion, hasLastRow })` → ordered actions, each with the `text` it came from: `line`, `answer` (`n`), `remove`, `qty` (`qty`), `rate` (`unit_price`), `customer` (`name`), `finish`, `unsure`. |
+| `lib/customer-match.js` | `matchCustomer(customers, name)` → `{ customer, choices }`. `customer` only when one clearly fits; otherwise up to 3 `choices`, or none. |
+| `lib/voice-queue.js` | Sends each clip as soon as it ends and applies results strictly in order. A failed clip holds the ones behind it until Retry or Discard. No browser APIs, so it can be tested with a fake sender. |
+| `lib/sarvam.js` | The one place that calls Sarvam, used by the route and by `scripts/voice-test.mjs`. |
+| `app/api/voice/route.js` | Raw audio in, `{ text }` or `{ error }` out. |
+| `components/useVoice.js` | Microphone, gestures and the queue. |
+| `components/ui/toast.js` | Base UI Toast in the app's style. |
+
+### Reading speech
 
 1. **Strip fillers** from the start (haan, achha, aur, phir, bhaiya, ok) and end (likh do, likho), in
    both scripts, along with closing punctuation.
 2. **Check for a command.** The whole utterance must be the command; a command word inside a longer
-   line is part of the line.
+   line is part of the line. The customer command must start with "party" or "customer" and have a name
+   after it.
 3. **Split two lines said in one breath**, at a comma, danda (।) or "aur", only when each part has its
    own quantity and its own name.
 4. **Otherwise it is a line** if it has a quantity, a printed price or a rate, or matches an item with
@@ -110,14 +195,15 @@ a last row) and returns ordered actions: `line`, `answer`, `remove`, `qty`, `rat
 
 | Command | Said as | Effect |
 |---|---|---|
+| Customer | party or customer, then a name | Sets the customer, as above |
+| Finish | bill poora, bill pura, bill poora ho gaya | Same as the second tap |
 | Answer | pehla, doosra, teesra, first, second, third, each with or without "wala" | Picks that choice for the row a typed 1, 2 or 3 would answer |
 | Remove | hata do, hatao, mita do, delete | Removes the last row |
 | Quantity | nahi or galat, then only a number | Changes the last row's quantity |
 | Rate | "rate" and an amount, nothing else | Changes the last row's rate |
 
 "Ek", "do" and "teen" alone are not answers: "do" also means "give". A command with nothing to act on
-is `unsure`. After any command the strip says what changed, such as "Line 4: quantity is now 200",
-with **Undo**.
+is `unsure`.
 
 These are the first test cases. "Today" is what the current code really does with each one.
 
@@ -135,70 +221,93 @@ These are the first test cases. "Today" is what the current code really does wit
 | Rate teen rupaye | a new row with no name | last row's rate becomes 3 |
 | Pehla | a new row | picks choice 1 |
 | Hata do | a new row | removes the last row |
+| Party Verma Book Depot | a new row | customer "Verma Book Depot" |
+| पार्टी वर्मा बुक डिपो | a new row | customer "वर्मा बुक डिपो" |
+| Bill poora. | a new row | finish |
 | Haan bolo bhaiya kya chahiye | a row asking about an unrelated item | Heard list |
+
+### Matching a customer
+
+Today's customer search only finds exact pieces of a name, so it can't read Hindi or a rough spelling.
+The word comparison in `lib/catalog.js` can be reused: `similar` needs exporting. After its folding,
+शर्मा बुक डिपो and "Sharma Book Depot" become `sarma buk dipo` and `sarma buk depot`.
+
+- Compare whole names in both directions. "Gupta" alone fits every Gupta, so it asks.
+- Words many shops share (book, depot, store, stationers, traders, general) must not decide a match.
+- Hindi, English and misspelt forms must give the same answer. Test with invented names; the shop's real
+  customer list stays out of the repo.
 
 ## Build steps
 
-Work test-first. Finish each step before starting the next.
+Work test-first. Steps 1 to 4 don't depend on each other.
 
-### 1. Voice test, before any app code
+### 0. Previews get their own database
 
-Write `scripts/voice-test.mjs`. Given a folder of recordings and a list of what each one says, it
-sends every clip through `verbatim`, `translit` and `codemix`, with and without keyterms, then through
-`draftLine`. It prints what was heard, the quantity, printed price, rate, item status and seconds
-taken. Thirty clips cost about ₹8.
+A Neon branch used only by Vercel's Preview setting. The user has agreed, and has to approve a Vercel
+sign-in. **Done when** a preview deployment and the live site show different `DATABASE_URL` hosts.
+Until then, nobody should open a preview link.
 
-Keyterms: at most 50, each up to 64 characters. Start with the brands that appear most in the
-stationery items (Doms, Camlin, Sangam, Flair, Unomax, Paras, Chawla, Premier, Shivalal, Elkos,
-Apsara, Luxor, Natraj, Hauser, Linc, Montex, Cello, Kangaro, Pentonic, Reynolds, Rorito), then shop
-words that come out wrong in the test.
+### 1. Final bill, charges and round-off
 
-Recordings are people's voices: keep them outside the repo. Save only the transcripts, with the
-expected result for each, as `tests/fixtures/spoken-lines.json`.
+- Add `charges jsonb not null default '[]'` and `round_off numeric(4,2) not null default 0` to
+  `invoices` in `init()`. `total` is always items + charges + round-off.
+- `repeatSave` in `lib/data.js` decides whether a repeated save differs. Include charges, or a charge
+  added after a lost reply is dropped without telling anyone.
+- `normalizeFromBill` must carry charges into a corrected copy.
+- The saved bill and its print view list charges and round-off between the items and the total, only
+  when there are any. Bills saved before this stay exactly as they were.
+- **The home page works out "Rounding on old bills" as total minus items.** Give charges and round-off
+  their own entries in `splitByCategory`, or every charge is reported as rounding.
 
-**Done when** the results are shown to the user and one mode passes all three:
-
-- quantity and rate right in at least 29 of 30 clips
-- no clip picks a wrong item without asking
-- the right item is chosen or offered in at least 24 of 30
-
-If no mode passes, stop and show the user what was misheard. The microphone work depends on this.
+**Done when** a bill with items of ₹6,902.50 and "Packing 80" saves as ₹6,982, prints with each part
+shown, survives a page reload before saving, and adds up on the home page.
 
 ### 2. Reading speech
 
-Build `lib/spoken.js` and fix "rate ₹40" in `lib/line.js`.
+Build `lib/spoken.js` and fix "rate ₹40" in `lib/line.js`. **Done when** every row in the table above
+passes in both scripts and the existing tests still pass unchanged.
 
-**Done when** every row in the table above passes in both scripts, every transcript in
-`spoken-lines.json` gives its expected result, and the existing tests still pass unchanged.
+### 3. Matching customers
 
-### 3. Speak button, tap per line
+Build `lib/customer-match.js`.
 
-- **`app/api/voice/route.js`**: takes the raw audio body and returns `{ text }` or `{ error }`. It checks
-  `signedIn()` as `app/api/search/route.js` does, accepts only audio types up to 1.5 MB, and times out
-  after 15 seconds. It retries once on 429, 500, 502 and 503. It logs the status and `request_id`,
-  never the transcript. A 402 means the Sarvam credit is used up: log that clearly, and tell the
-  person "Voice is not available right now. Type the line instead."
-- **`components/useVoice.js`**: microphone state and the clip queue. Each clip is sent as soon as it
-  ends, but results are applied strictly in order. A failed clip holds the ones behind it until
-  someone taps Retry or Discard.
-- **Speak button** beside Add in the bottom bar. Its label shows the state: Speak, Listening, Writing.
-  A recording ends by itself at 28 seconds.
-- **Heard list** entries each have Add as a line and Dismiss.
-- **Save waits**, as it already does for typed text that was not added, while a clip is recording,
-  pending or failed, or the Heard list has entries. The message says which.
-- **The microphone turns off** on Save, on leaving the page, and when the tab is hidden or the phone
-  locks. A refused permission explains how to allow it, and typing still works.
+### 4. Recording and sending
+
+- **The route** checks `signedIn()` as `app/api/search/route.js` does, accepts only audio types up to
+  1.5 MB, and times out after 15 seconds. It retries once on 429, 500, 502 and 503. It logs the status
+  and `request_id`, never the transcript. A 402 means the Sarvam credit is used up: log that clearly,
+  and tell the person "Voice is not available right now. Type the line instead."
+- **Continuous listening:** `MicVAD` returns 16 kHz mono audio when speech ends; wrap it as WAV. Change
+  three defaults in version 0.0.31: `minSpeechMs` 400 could drop a short "pehla", so try 250;
+  `redemptionMs`, the pause that ends a line, is 1400, so try 900; set `submitUserSpeechOnPause` so
+  ending keeps the line being said.
+- It needs about 6 MB on first use (compressed), so load it only when someone first taps the mic. Copy
+  its files from `node_modules` into `public/` during the build, and keep them out of git.
+- Pin `onnxruntime-web` as well. The package accepts any 1.x from 1.17, and that pairing is untested.
+- A recording ends by itself at 28 seconds.
+- **`scripts/voice-test.mjs`**: given a folder of recordings and a list of what each one says, it sends
+  every clip through `verbatim`, `translit` and `codemix`, with and without keyterms, then through
+  `readSpoken` and `draftLine`. It prints what was heard, what the app made of it and the seconds
+  taken. Thirty clips cost about ₹8.
+- **Keyterms:** at most 50, each up to 64 characters. Start with the brands that appear most in the
+  stationery items (Doms, Camlin, Sangam, Flair, Unomax, Paras, Chawla, Premier, Shivalal, Elkos,
+  Apsara, Luxor, Natraj, Hauser, Linc, Montex, Cello, Kangaro, Pentonic, Reynolds, Rorito).
+
+### 5. The composer
+
+Join steps 1 to 4 in `BillForm.js`, as described in "What the person sees".
+
+- Heard entries each have Add as a line and Dismiss.
+- A refused permission explains how to allow it, and typing still works.
 - `BillRow.js` says "Typed:" before the original words. Change it to "Entered:".
 
-`BillForm.js` is already about 1,000 lines, so keep new logic in the hook and `lib/spoken.js`.
+**Done when**, in a real browser at phone, tablet and computer widths in both themes, a five-line bill
+with a spoken customer, one question answered by voice and one "nahi" correction can be spoken, ended
+and saved. Also: turning the network off in the middle loses nothing, and results arriving out of order
+still give rows in spoken order. Chrome can play a file as the microphone with
+`--use-fake-device-for-media-stream` and `--use-file-for-fake-audio-capture`.
 
-**Done when** a five-line bill, including one question answered by voice and one "nahi" correction, can
-be spoken and saved on an Android phone, an iPhone and a laptop. Also: turning the network off in the
-middle of a bill loses nothing, and results arriving out of order still give rows in spoken order.
-Chrome can play a file as the microphone with `--use-fake-device-for-media-stream` and
-`--use-file-for-fake-audio-capture`.
-
-### 4. Remember choices
+### 6. Remember choices
 
 The matcher already reads a table of confirmed names, `item_aliases`, but nothing creates or fills it.
 
@@ -219,51 +328,50 @@ that item with no question, in either script, and picking a different item later
 back.
 
 Short names such as "Doms pencil", "Fevicol" and "A4 rim" are too general for `aliasLearnable`, so
-they keep asking. Report how many of the 30 recorded lines are like that before changing it.
+they keep asking.
 
-### 5. Hands-free
+### 7. Release
 
-- `MicVAD` returns 16 kHz mono audio when speech ends. Wrap it as WAV and send it down the same queue.
-- Change three defaults in version 0.0.31. `minSpeechMs` is 400, which could drop a short "pehla": try
-  250. `redemptionMs`, the pause that ends a line, is 1400: try 900. Set `submitUserSpeechOnPause` so
-  tapping stop keeps the line being said.
-- It needs about 6 MB on first use (compressed), so load it only when hands-free is turned on. Copy its
-  files from `node_modules` into `public/` during the build, and keep them out of git.
-- Pin `onnxruntime-web` as well. The package accepts any 1.x from 1.17, and that pairing is untested.
+Update `README.md`, add 2.1.0 to `VERSION.md`, and open one pull request to `development`.
 
-**Done when** ten lines in a row are captured with none cut off at the start, and five minutes of
-recorded shop noise adds no rows and at most five Heard entries. If noise fails, ship steps 1 to 4 and
-show the user the numbers.
+## Before merging
 
-### 6. Release
+Merging puts voice live, and the user agreed it doesn't go live until continuous listening works with
+real shop noise. The pull request can be reviewed before that, but not merged. All of these must pass:
 
-Update `README.md`, add 2.1.0 to `VERSION.md`, and open one pull request to `development`. Tell the user
-that merging puts it live and adds the `item_aliases` table to the live database.
+1. Quantity and rate right in at least 29 of 30 recorded lines.
+2. No recording picks a wrong item or customer without asking.
+3. The right item is chosen or offered in at least 24 of 30.
+4. Ten lines in a row are captured with none cut off at the start.
+5. Five minutes of recorded shop noise adds no rows and at most five Heard entries.
+6. The five-line bill in step 5 works on the shop's own phone, tablet and computer.
 
-**Done when** the user has approved the push, and after the merge a real bill has been spoken on the
-live site from a phone in the shop.
+If one fails, show the user what was misheard before changing anything. Save the transcripts, with the
+expected result for each, as `tests/fixtures/spoken-lines.json`. Recordings are people's voices: keep
+them outside the repo.
 
 ## Needed from the user
 
-1. **30 recordings, for step 1.** Two or three people who write bills, reading real lines from real
-   bills, one voice memo per line, in the shop with its normal noise. Include about 10 with "wala"
-   prices, 5 with a rate, 5 with darjan or packet, 5 with numbers over 100, and 5 said fast or with
-   short names. Also a few spoken commands ("pehla", "doosra", "nahi, do sau", "hata do"), a list of
-   what each recording says, and one 5-minute recording of plain shop noise.
-2. **A working Sarvam key with credit** on the Mac. If `.env.local` doesn't have one, ask for it with a
-   private card.
-3. **Permission to give previews their own database.** Recommended: a Neon branch used only by Vercel's
-   Preview setting. Without it, every test bill made on a phone preview lands in the live shop data.
+1. **Recordings.** Two or three people who write bills, reading real lines from real bills, one voice
+   memo per line, in the shop with its normal noise. 30 lines: about 10 with "wala" prices, 5 with a
+   rate, 5 with darjan or packet, 5 with numbers over 100, and 5 said fast or with short names. Also 10
+   customers ("party" and the name), a few commands ("pehla", "nahi, do sau", "hata do", "bill
+   poora"), a list of what each recording says, and one 5-minute recording of plain shop noise.
+2. **A working Sarvam key with credit**, given through a private card.
+3. **A Vercel sign-in** for step 0.
+4. **Which phone, tablet and computer** the shop uses.
 
 ## Cost
 
 ₹0.49 a minute plus GST. At 10 lines of 5 seconds per bill, that is about ₹4,100 a year for 10,000
-bills and ₹8,200 for 20,000. Hands-free costs somewhat more, because noise clips are billed too.
+bills and ₹8,200 for 20,000. Continuous listening costs somewhat more, because noise clips are billed
+too.
 
 ## Left out
 
-Choosing the customer by voice, adding a new item by voice, spoken replies, words appearing while
-someone speaks, storing audio, and working offline. Each can be added later without redoing this.
+Discount or commission (the shop's printed slip has a "% कमीशन" column), old balances, charges by voice,
+new items by voice, spoken replies, words appearing while someone speaks, storing audio, and working
+offline.
 
 ## Not checked
 
@@ -271,6 +379,7 @@ someone speaks, storing audio, and working offline. Each can be added later with
 - How long Sarvam takes to answer. Aim for a row within 2 seconds of finishing a line.
 - Whether Sarvam keeps the audio it receives. The pages read don't say.
 - `@ricky0123/vad-web` on a real iPhone.
+- What the 80 and 11,414 on the sample slip are. The user hasn't said.
 
 ## Sources
 
