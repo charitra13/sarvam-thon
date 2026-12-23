@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildIndex } from "../lib/catalog.js";
+import { aliasKey, buildIndex } from "../lib/catalog.js";
 import { parseLine } from "../lib/line.js";
 import { chooseItem, draftLine, matchLine } from "../lib/match.js";
 import rows from "./fixtures/catalog.json";
@@ -107,6 +107,13 @@ describe("matchLine", () => {
     expect(geo.choices.some((c) => [2643, 2645, 2646].includes(c.id))).toBe(true);
   });
 
+  test("a name the shop confirmed before is not asked about again", () => {
+    const phrase = "100 doms triangle eraser";
+    expect(draftLine(index, phrase).status).toBe("ask");
+    const learned = buildIndex(items, [{ alias: aliasKey("doms triangle eraser"), item_id: 1439 }]);
+    expect(draftLine(learned, phrase)).toMatchObject({ status: "sure", item_id: 1439, unit_price: 3 });
+  });
+
   test("catalog names never return wrong sure or ask without themselves", () => {
     const sameName = new Map();
     for (const it of items) {
@@ -127,7 +134,7 @@ describe("matchLine", () => {
     }
     expect(wrongSure).toEqual([]);
     expect(missingSelf).toEqual([]);
-  }, 120000);
+  }, 60000);
 });
 
 describe("draftLine and chooseItem", () => {
