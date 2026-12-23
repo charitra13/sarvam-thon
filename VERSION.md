@@ -11,6 +11,7 @@
   only the shop's latest 500 were listed, even on a customer's own page.
 - Add bill cancelling, corrected copies and a print view. Saving the same bill twice stores it once.
 - Require a shop password. `SHOP_PASSWORD` must be set before anyone can sign in.
+- Update Next.js to 16.4.6 and semver to 7.8.6 to close eight moderate security advisories.
 
 ## 1.0.1
 
