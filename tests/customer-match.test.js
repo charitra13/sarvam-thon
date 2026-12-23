@@ -1,0 +1,173 @@
+import { describe, expect, test } from "bun:test";
+import { matchCustomer } from "../lib/customer-match.js";
+
+// Invented shops and schools: [name, town, as written in Hindi, as somebody might misspell it].
+const NAMES = [
+  ["Gupta Book Depot", "Rampur Khas", "गुप्ता बुक डिपो", "Gupta Buk Dipo"],
+  ["Gupta Book Depot", "Belwa Bazar", "गुप्ता बुक डिपो", "Guptaa Book Depo"],
+  ["Gupta Stationers", "Rampur Khas", "गुप्ता स्टेशनर्स", "Gupta Stationars"],
+  ["Gupta General Store", "Devgaon", "गुप्ता जनरल स्टोर", "Gupta Genral Stor"],
+  ["New Gupta Traders", "Devgaon", "न्यू गुप्ता ट्रेडर्स", "Nyu Gupta Tradars"],
+  ["Verma Book Depot", "Rampur Khas", "वर्मा बुक डिपो", "Varma Buk Depo"],
+  ["Sharma Book Depot", "Rampur Khas", "शर्मा बुक डिपो", "Sharmaa Book Dipo"],
+  ["Sharma Stationery Mart", "Belwa Bazar", "शर्मा स्टेशनरी मार्ट", "Sharma Stationary Mart"],
+  ["Shri Ram Store", "Devgaon", "श्री राम स्टोर", "Shree Ram Stores"],
+  ["Shri Ram Stationers", "Devgaon", "श्री राम स्टेशनर्स", "Sri Ram Stationars"],
+  ["Shri Krishna Pustak Bhandar", "Rampur Khas", "श्री कृष्ण पुस्तक भंडार", "Shree Krishna Pustak Bhandaar"],
+  ["Agarwal Paper House", "Belwa Bazar", "अग्रवाल पेपर हाउस", "Aggarwal Paper House"],
+  ["Agarwal Traders", "Rampur Khas", "अग्रवाल ट्रेडर्स", "Agrawal Traders"],
+  ["Jain Stationers", "Devgaon", "जैन स्टेशनर्स", "Jain Stationery"],
+  ["Mishra General Store", "Belwa Bazar", "मिश्रा जनरल स्टोर", "Misra General Store"],
+  ["Kamal Stationers", "Rampur Khas", "कमल स्टेशनर्स", "Kamal Stationer"],
+  ["Komal Stationers", "Rampur Khas", "कोमल स्टेशनर्स", "Komal Stationers"],
+  ["Karan Book Centre", "Devgaon", "करण बुक सेंटर", "Karan Book Center"],
+  ["Laxmi Traders", "Belwa Bazar", "लक्ष्मी ट्रेडर्स", "Lakshmi Traders"],
+  ["Mahalaxmi Traders", "Belwa Bazar", "महालक्ष्मी ट्रेडर्स", "Maha Lakshmi Traders"],
+  ["Balaji Enterprises", "Rampur Khas", "बालाजी एंटरप्राइजेज", "Balaji Enterprise"],
+  ["Om Sai Stationers", "Devgaon", "ओम साई स्टेशनर्स", "Om Sai Stationary"],
+  ["Student Corner", "Belwa Bazar", "स्टूडेंट कॉर्नर", "Students Corner"],
+  ["National Book Agency", "Rampur Khas", "नेशनल बुक एजेंसी", "National Book Agencies"],
+  ["Yadav Book Stall", "Devgaon", "यादव बुक स्टॉल", "Yadav Buk Stall"],
+  ["Khandelwal & Sons", "Rampur Khas", "खंडेलवाल एंड संस", "Khandelwal and Sons"],
+  ["Bansal Brothers", "Belwa Bazar", "बंसल ब्रदर्स", "Bansal Bros"],
+  ["S.K. Traders", "Devgaon", "एस के ट्रेडर्स", "SK Traders"],
+  ["R.K. Traders", "Devgaon", "आर के ट्रेडर्स", "R K Traders"],
+  ["Gyan Deep Public School", "Rampur Khas", "ज्ञान दीप पब्लिक स्कूल", "Gyandeep Public School"],
+  ["Saraswati Vidya Mandir", "Rampur Khas", "सरस्वती विद्या मंदिर", "Saraswathi Vidya Mandir"],
+  ["Saraswati Shishu Mandir", "Belwa Bazar", "सरस्वती शिशु मंदिर", "Sarasvati Shishu Mandir"],
+  ["Adarsh Inter College", "Devgaon", "आदर्श इंटर कॉलेज", "Adarsh Inter Collage"],
+  ["Teen Murti Store", "Belwa Bazar", "तीन मूर्ति स्टोर", "Tin Moorti Store"],
+  ["Choudhary Kirana Store", "Devgaon", "चौधरी किराना स्टोर", "Chaudhary Kirana Store"],
+  ["Pandey Pustak Kendra", "Rampur Khas", "पांडे पुस्तक केंद्र", "Pande Pustak Kendra"],
+  ["Sector 14 Book Shop", "Rampur Khas", "सेक्टर चौदह बुक शॉप", "Sector 14 Buk Shop"],
+  ["M/s Tiwari Stationers", "Belwa Bazar", "तिवारी स्टेशनर्स", "Tiwari Stationers"],
+  ["Prakash Stationery", "Devgaon", "प्रकाश स्टेशनरी", "Parkash Stationery"],
+  ["Ambika Book Depot", "Belwa Bazar", "अंबिका बुक डिपो", "Ambika Book Depot"],
+];
+const customers = NAMES.map(([name, town], i) => ({ id: i + 1, name, phone: "", address: town }));
+const pick = (name, list = customers) => {
+  const { customer, choices } = matchCustomer(list, name);
+  return customer ? customer.name : choices.map((c) => c.name);
+};
+
+describe("a name said in full", () => {
+  test.each([
+    ["Verma Book Depot", "Verma Book Depot"],
+    ["वर्मा बुक डिपो", "Verma Book Depot"],
+    ["Varma Buk Depo", "Verma Book Depot"],
+    ["शर्मा बुक डिपो", "Sharma Book Depot"],
+    ["श्री राम स्टोर", "Shri Ram Store"],
+    ["श्रीराम स्टेशनर्स", "Shri Ram Stationers"],
+    ["पांडे पुस्तक केंद्र", "Pandey Pustak Kendra"],
+    ["सेक्टर चौदह बुक शॉप", "Sector 14 Book Shop"],
+    ["Sector 14 Book Shop", "Sector 14 Book Shop"],
+    ["एस. के. ट्रेडर्स।", "S.K. Traders"],
+    ["Khandelwal aur Sons", "Khandelwal & Sons"],
+  ])("%s", (said, name) => {
+    expect(matchCustomer(customers, said)).toEqual({ customer: customers.find((c) => c.name === name), choices: [] });
+  });
+});
+
+describe("asks instead of picking", () => {
+  test("a word that several names share", () => {
+    for (const said of ["Gupta", "गुप्ता"]) {
+      const { customer, choices } = matchCustomer(customers, said);
+      expect(customer).toBeNull();
+      expect(choices.length).toBe(3);
+      for (const c of choices) expect(c.name).toContain("Gupta");
+    }
+  });
+
+  test("the same name in two towns, until the town is said", () => {
+    expect(matchCustomer(customers, "गुप्ता बुक डिपो")).toEqual({ customer: null, choices: [customers[0], customers[1]] });
+    expect(matchCustomer(customers, "Gupta Book Depot Belwa Bazar")).toEqual({ customer: customers[1], choices: [] });
+    expect(matchCustomer(customers, "गुप्ता बुक डिपो देवगांव").customer).toBeNull();
+  });
+
+  test.each([
+    // Part of a name, even when only one customer has it.
+    ["Verma", ["Verma Book Depot"]],
+    ["बालाजी", ["Balaji Enterprises"]],
+    // The rest of the name says it is somebody else.
+    ["Verma Stationers", ["Verma Book Depot"]],
+    ["वर्मा जनरल स्टोर", ["Verma Book Depot"]],
+    ["Verma Book Depot sau rubber Doms", ["Verma Book Depot"]],
+    // One vowel apart, and speech can mishear a vowel.
+    ["कमल स्टेशनर्स", ["Kamal Stationers", "Komal Stationers"]],
+    ["Kiran Book Centre", ["Karan Book Centre"]],
+    // Initials are the whole name here.
+    ["एस के", ["S.K. Traders"]],
+  ])("%s", (said, names) => {
+    expect(matchCustomer(customers, said).customer).toBeNull();
+    expect(pick(said)).toEqual(names);
+  });
+
+  test("a name inside a longer one", () => {
+    const list = [{ id: 1, name: "Gupta" }, { id: 2, name: "Gupta Book Depot" }, { id: 3, name: "Shri Ram Store" }, { id: 4, name: "New Shri Ram Store" }];
+    expect(pick("Gupta", list)).toEqual(["Gupta", "Gupta Book Depot"]);
+    expect(pick("श्री राम स्टोर", list)).toEqual(["Shri Ram Store", "New Shri Ram Store"]);
+    expect(pick("New Shri Ram Store", list)).toBe("New Shri Ram Store");
+  });
+
+  test("two spellings of one name", () => {
+    const list = [{ id: 1, name: "Verma Book Depot" }, { id: 2, name: "Varma Book Depot" }];
+    for (const said of ["Verma Book Depot", "वर्मा बुक डिपो"]) expect(pick(said, list)).toEqual(expect.arrayContaining(["Verma Book Depot", "Varma Book Depot"]));
+  });
+});
+
+describe("nothing close", () => {
+  test.each(["Dholakia Sports", "ढोलकिया स्पोर्ट्स", "Book Depot", "बुक डिपो", "General Store", "Shri Stationers", "", "।", "&", null, undefined])("%s", (said) => {
+    expect(matchCustomer(customers, said)).toEqual({ customer: null, choices: [] });
+  });
+
+  test("a shop that is only called by shared words is still found in full", () => {
+    expect(pick("जनरल स्टोर", [{ id: 1, name: "General Store" }, { id: 2, name: "Verma Book Depot" }])).toBe("General Store");
+  });
+
+  test("a word in another script is never skipped", () => {
+    const list = [{ id: 1, name: "General Store", address: "Devgaon" }, { id: 2, name: "&", address: "Devgaon" }];
+    expect(pick("ਵਰਮਾ General Store", list)).toEqual([]);
+    expect(pick("Devgaon", list)).toEqual([]);
+    expect(pick("General Store", [{ id: 1, name: "ਵਰਮਾ General Store" }])).toEqual([]);
+  });
+
+  test("no customers yet", () => {
+    expect(matchCustomer([], "Verma Book Depot")).toEqual({ customer: null, choices: [] });
+  });
+});
+
+describe("all forty names", () => {
+  const first = (text) => text.split(/\s+/)[0];
+  const FULL = {
+    "in full, as listed": ([name]) => name,
+    "in full, Hindi script": ([, , hindi]) => hindi,
+    "in full, rough spelling": ([, , , rough]) => rough,
+  };
+  const SHORT = {
+    "first word": ([name]) => first(name),
+    "first word, Hindi script": ([, , hindi]) => first(hindi),
+  };
+  const measure = (form, listFor = () => customers) => {
+    const result = { right: 0, wrong: [], askedWithIt: 0, askedWithout: [] };
+    NAMES.forEach((row, i) => {
+      const { customer, choices } = matchCustomer(listFor(i), form(row));
+      if (customer) customer.id === i + 1 ? result.right += 1 : result.wrong.push([form(row), customer.name]);
+      else if (choices.some((c) => c.id === i + 1)) result.askedWithIt += 1;
+      else result.askedWithout.push(form(row));
+    });
+    return result;
+  };
+
+  // The four that ask are the two Gupta Book Depots, and Kamal and Komal.
+  test.each(Object.entries(FULL))("%s", (_, form) => {
+    expect(measure(form)).toEqual({ right: 36, wrong: [], askedWithIt: 4, askedWithout: [] });
+  });
+
+  test.each(Object.entries(SHORT))("%s: always asks", (_, form) => {
+    expect(measure(form)).toMatchObject({ right: 0, wrong: [] });
+  });
+
+  test.each(Object.entries({ ...FULL, ...SHORT }))("%s: never somebody else when the customer is not in the list", (_, form) => {
+    expect(measure(form, (i) => customers.filter((c) => c.name !== customers[i].name)).wrong).toEqual([]);
+  });
+});
