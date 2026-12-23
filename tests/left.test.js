@@ -8,7 +8,7 @@ test("a bill with nothing open has nothing left", () => {
   expect(whatIsLeft(bill())).toEqual([]);
 });
 
-test("everything open comes in one order: recordings, heard words, questions, gaps, charges, customer", () => {
+test("everything open comes in one order: a failed recording and those on their way, heard words, questions, gaps, charges, customer", () => {
   const draft = bill({
     customer_id: null,
     rows: [row("a", { qty: null }), row("b", { status: "ask" }), row("c", { unit_price: null }), row("d", { status: "none", qty: null }), row("e", { status: "once", name: " " })],
@@ -17,8 +17,8 @@ test("everything open comes in one order: recordings, heard words, questions, ga
   });
   const clips = [{ id: 4, status: "failed" }, { id: 5, status: "sending" }, { id: 6, status: "waiting" }];
   expect(whatIsLeft(draft, { clips })).toEqual([
-    { kind: "writing", key: 5 },
     { kind: "failed", key: 4 },
+    { kind: "writing", key: 5 },
     { kind: "heard", key: "h1" },
     { kind: "heard", key: "h2" },
     { kind: "question", key: "b", n: 2 },
@@ -42,6 +42,10 @@ test("a charge of nothing, or with an amount that is not money, is not finished"
   expect(["80", 80, "80.50"].map(field)).toEqual([[], [], []]);
 });
 
+test("an item or a customer still being added keeps the bill open", () => {
+  expect(whatIsLeft(bill(), { adding: true })).toEqual([{ kind: "adding", key: "adding" }]);
+});
+
 test("words waiting in the line box count only once everything else is settled", () => {
   expect(whatIsLeft(bill(), { typed: true })).toEqual([{ kind: "typed", key: "typed" }]);
   expect(whatIsLeft(bill({ customer_id: null }), { typed: true })).toEqual([{ kind: "customer", key: "customer" }]);
@@ -60,5 +64,6 @@ test("each open thing says what to do in one plain sentence", () => {
   expect(say("charge", { n: 1, field: "amount" })).toBe("Extra charge 1: enter the amount, or remove it.");
   expect(say("charge", { n: 1, field: "name" })).toBe("Extra charge 1: enter the name, or remove it.");
   expect(say("customer")).toBe("Choose the customer.");
+  expect(say("adding")).toBe("Adding to your list…");
   expect(say("typed")).toBe("One line is typed but not added. Add it or clear it.");
 });

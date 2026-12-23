@@ -165,6 +165,7 @@ export default function BillForm({
   const [errorRowIdx, setErrorRowIdx] = useState(null);
   const [savedElsewhere, setSavedElsewhere] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState(0);
 
   // The bill as it is now. Several recordings can come back before the next render.
   const draftRef = useRef(draft);
@@ -203,6 +204,16 @@ export default function BillForm({
   const changeRow = useCallback((key, next) => {
     change((prev) => ({ ...prev, rows: prev.rows.map((row) => (row.key === key ? next(row) : row)) }));
   }, [change]);
+
+  // A new item or customer changes the bill once the server has it, so a save has to wait for it.
+  const whileAdding = useCallback(async (request) => {
+    setAdding((n) => n + 1);
+    try {
+      return await request;
+    } finally {
+      setAdding((n) => n - 1);
+    }
+  }, []);
 
   const announce = useCallback((message) => {
     announceSeqRef.current += 1;
@@ -382,7 +393,7 @@ export default function BillForm({
     writeStoredDraft({ ...draft, unwritten: voice.clips.length });
   }, [draft, voice.clips.length]);
 
-  const left = whatIsLeft(draft, { clips: voice.clips, typed: Boolean(lineText.trim()) });
+  const left = whatIsLeft(draft, { clips: voice.clips, adding: adding > 0, typed: Boolean(lineText.trim()) });
   const next = left[0];
 
   function goTo({ kind, key, field }, { focus }) {
@@ -626,8 +637,9 @@ export default function BillForm({
   const banner = "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand/40 bg-brand/6 px-5 py-3.5";
 
   return (
-    // A finger needs 44px. The bill has many small controls, so they all grow here.
-    <div className="@container/bill flex flex-1 flex-col gap-4 max-md:[&_[data-slot=button]]:min-h-11 max-md:[&_[data-slot=input]]:min-h-11 pointer-coarse:[&_[data-slot=button]]:min-h-11 pointer-coarse:[&_[data-slot=input]]:min-h-11" onFocus={watchField} onBlur={watchField}>
+    // A finger needs 44px. The bill has many small controls, so they all grow here. While it is being saved
+    // nothing can change, or the change would be on neither the saved bill nor the next one.
+    <div className="@container/bill flex flex-1 flex-col gap-4 max-md:[&_[data-slot=button]]:min-h-11 max-md:[&_[data-slot=input]]:min-h-11 pointer-coarse:[&_[data-slot=button]]:min-h-11 pointer-coarse:[&_[data-slot=input]]:min-h-11" onFocus={watchField} onBlur={watchField} inert={saving}>
       <Toaster className="-mb-4" />
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
@@ -686,6 +698,7 @@ export default function BillForm({
             id={customerInputId}
             customer={selectedCustomer}
             customers={allCustomers}
+            whileAdding={whileAdding}
             onSelect={selectCustomer}
             onAdded={(added) => setExtraCustomers((prev) => [...prev, added])}
           />
@@ -771,6 +784,7 @@ export default function BillForm({
                 onRateChange={handleRateChange}
                 onPickItem={handlePickItem}
                 onUseOnce={handleUseOnce}
+                whileAdding={whileAdding}
                 onCreateItem={handleCreateItem}
                 onRemove={handleRemove}
                 registerRowEl={registerRowEl}

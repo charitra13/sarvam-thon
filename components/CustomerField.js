@@ -13,7 +13,7 @@ const digitsOnly = (value) => String(value ?? "").replace(/\D+/g, "");
 const option = "flex min-h-9 cursor-pointer flex-wrap items-baseline justify-between gap-x-3 rounded-md px-3 py-2 max-md:min-h-11 pointer-coarse:min-h-11";
 
 // Search for a customer, or add one. `ref` opens either from elsewhere on the page.
-export default function CustomerField({ ref, id, customer, customers, onSelect, onAdded }) {
+export default function CustomerField({ ref, id, customer, customers, whileAdding, onSelect, onAdded }) {
   const listId = `${id}-list`;
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(false);
@@ -107,7 +107,7 @@ export default function CustomerField({ ref, id, customer, customers, onSelect, 
 
     setAdding(true);
     try {
-      const result = await addCustomerAction({ name, phone: phone || null });
+      const result = await whileAdding(addCustomerAction({ name, phone: phone || null }));
       if (result?.error) {
         setAddError(result.error);
         return;

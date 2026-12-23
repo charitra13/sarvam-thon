@@ -38,6 +38,7 @@ export default function RowPicker({
   autoFocusSearch,
   onPickItem,
   onUseOnce,
+  whileAdding,
   onCreateItem,
   onCancel,
 }) {
@@ -94,7 +95,7 @@ export default function RowPicker({
 
     setItemSaving(true);
     try {
-      const result = await addItemAction(null, fd);
+      const result = await whileAdding(addItemAction(null, fd));
       if (result?.error) {
         setItemError(result.error);
         return;
