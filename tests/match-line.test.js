@@ -87,7 +87,47 @@ describe("matchLine", () => {
 
     const cutter = matchLine(index, parseLine("50 doms cutter"));
     expect(cutter.status).toBe("ask");
+
+    const inxtra = matchLine(index, parseLine("50 doms inxtra pen"));
+    expect(inxtra.status).toBe("ask");
+    expect(inxtra.choices.map((c) => c.id)).toEqual(expect.arrayContaining([3999, 2662]));
   });
+
+  test("filters two-letter skeleton noise and keeps right-brand items in shortlist", () => {
+    const pen = matchLine(index, parseLine("pen"));
+    expect(pen.status).toBe("ask");
+    expect(pen.choices.map((c) => c.id)).not.toContain(3389);
+
+    const rim = matchLine(index, parseLine("10 rim 16x26"));
+    expect(rim.status).toBe("ask");
+    expect(rim.choices.map((c) => c.id)).not.toContain(3672);
+
+    const geo = matchLine(index, parseLine("20 doms geometry box"));
+    expect(geo.status).toBe("ask");
+    expect(geo.choices.some((c) => [2643, 2645, 2646].includes(c.id))).toBe(true);
+  });
+
+  test("catalog names never return wrong sure or ask without themselves", () => {
+    const sameName = new Map();
+    for (const it of items) {
+      if (!sameName.has(it.name)) sameName.set(it.name, new Set());
+      sameName.get(it.name).add(it.id);
+    }
+
+    const wrongSure = [];
+    const missingSelf = [];
+    for (const it of items) {
+      const row = draftLine(index, it.name);
+      if (row.status === "sure" && !sameName.get(it.name).has(row.item_id)) {
+        wrongSure.push([it.id, it.name, row.item_id, row.name]);
+      }
+      if (row.status === "ask" && row.qty == null && !row.choices.some((c) => c.id === it.id)) {
+        missingSelf.push([it.id, it.name, row.choices.map((c) => `${c.id}:${c.name}`)]);
+      }
+    }
+    expect(wrongSure).toEqual([]);
+    expect(missingSelf).toEqual([]);
+  }, 120000);
 });
 
 describe("draftLine and chooseItem", () => {
