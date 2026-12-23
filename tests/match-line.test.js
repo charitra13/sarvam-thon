@@ -127,6 +127,28 @@ describe("matchLine", () => {
     expect(choices.map((c) => c.name)).toEqual(expect.arrayContaining(["DOMS E RACER ERASER", "DOMS E RACER MINI"]));
   });
 
+  test("a name that fits another item with a different rate, unit or pack is asked about, with both on offer", () => {
+    for (const [phrase, ids] of [
+      ["दस डोम्स Y1 पेंसिल", [1794, 1795]], // ₹258 and ₹2.41
+      ["das Doms Inxtra Fine", [4000, 2663]], // a ₹20 packet and a ₹5 pen
+      ["das Paras EVR Ballpen", [3452, 3453]], // one pen and a jar of 50
+      ["10 doms inxify plus", ["DOMS INXIFY PLUS", "DOMS INXIFY PLUS JAR"]], // the same rate for one and for a jar
+      ["10 scrap book colourd", ["SCRAP BOOK COLOURED", "SCRAP BOOK COLOURD 20/09+"]], // one spelled as said, one not
+      ["10 elkos lovino ball pen", ["Elkos Lovino Ball Pen", "Elkos Lovino BallPen"]], // a ₹35 packet and a ₹5 pen
+      ["10 kstaple remover", ["Kstaple Remover SR -500", "K. Staple Reemover SR- 100"]], // neither named in full
+    ]) {
+      const { status, choices } = draftLine(index, phrase);
+      expect([phrase, status]).toEqual([phrase, "ask"]);
+      expect(choices.map((c) => (typeof ids[0] === "number" ? c.id : c.name))).toEqual(expect.arrayContaining(ids));
+    }
+    // One more word settles it, and so does an earlier pick for the same words.
+    expect(draftLine(index, "das Paras EVR Ballpen 50 pcs jar")).toMatchObject({ status: "sure", item_id: 3453 });
+    const learned = buildIndex(items, [{ alias: aliasKey("Doms Inxtra Fine"), item_id: 4000 }]);
+    expect(draftLine(learned, "das Doms Inxtra Fine")).toMatchObject({ status: "sure", item_id: 4000, unit_price: 20 });
+    // The other one costs the same, so there is nothing to lose.
+    expect(draftLine(index, "10 Shivalal Copy 12/-")).toMatchObject({ status: "sure", item_id: 2048 });
+  });
+
   test("a one-word line suggests items that really carry that word", () => {
     const expected = {
       "2 darjan pencil": /pencil|pecil/i, "२ दर्जन पेंसिल": /pencil|pecil/i, "5 pen": /\b(ball)?pen\b/i, "5 पेन": /\b(ball)?pen\b/i,
