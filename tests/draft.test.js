@@ -570,3 +570,32 @@ test("a corrected copy keeps the old bill's unit and rate after a refresh", () =
   const restored = restoreDraft(serializeDraft(draft), { itemsById: new Map([[5, item]]), index: buildIndex([item]), customersById: new Map(), defaultDate: "2026-12-23" });
   expect(restored.rows[0]).toMatchObject({ qty: 2, unit: "box", unit_price: 27, rate_from: "said" });
 });
+
+describe("speech that is not settled yet", () => {
+  const empty = { save_key: "550e8400-e29b-41d4-a716-446655440000", customer_id: null, invoice_no: "", invoice_date: "2026-12-24", from_bill: null, rows: [] };
+  const reload = (draft) => {
+    let n = 0;
+    return restoreDraft(serializeDraft(draft), { itemsById: new Map(), index: buildIndex([]), customersById: new Map(), defaultDate: "2026-12-24", makeKey: () => `new-${(n += 1)}` });
+  };
+
+  test("words that did not become a line, and a customer still being asked about, survive a reload", () => {
+    const draft = { ...empty, heard: [{ key: "h1", text: "haan bolo" }], heard_customer: { name: "Gupta", at: 2 } };
+    expect(isDraftEmpty(draft)).toBe(false);
+    expect(reload(draft)).toMatchObject({ heard: [{ key: "h1", text: "haan bolo" }], heard_customer: { name: "Gupta", at: 2 } });
+  });
+
+  test("recordings that were not written yet leave a note, because the audio is gone", () => {
+    const draft = { ...empty, unwritten: 2 };
+    expect(isDraftEmpty(draft)).toBe(false);
+    expect(reload(draft).heard).toEqual([{ key: "new-1", lost: 2 }]);
+    // The note itself lasts through another reload.
+    expect(reload({ ...empty, heard: [{ key: "h1", lost: 2 }] }).heard).toEqual([{ key: "h1", lost: 2 }]);
+  });
+
+  test("an older draft, or one that was damaged, has none", () => {
+    expect(reload(empty)).toEqual(empty);
+    expect(reload({ ...empty, heard: [null, { key: "a" }, { text: "no key" }], heard_customer: { name: 5 }, unwritten: "x" })).toEqual({ ...empty, heard: [{ key: "new-1", text: "no key" }] });
+    expect(isDraftEmpty(empty)).toBe(true);
+    expect(isDraftEmpty({ ...empty, heard: [], heard_customer: null, unwritten: 0 })).toBe(true);
+  });
+});
