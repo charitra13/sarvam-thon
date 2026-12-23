@@ -107,8 +107,8 @@ changes to screen readers through `announce`; don't announce the same thing twic
 ## Facts that are easy to miss
 
 - **Merging to `development` deploys the live site.** It is Vercel's production branch.
-- **Preview deployments use the live database** until step 0 is done. Production, Preview and
-  Development share one `DATABASE_URL`, and `ensureDb()` changes tables on the first request.
+- **`DATABASE_URL` is the live database on previews too.** Production, Preview and Development share
+  it, and `ensureDb()` changes tables on the first request. Previews must use `PREVIEW_DATABASE_URL`.
 - **Run locally with** `DATABASE_URL=<local Postgres> bun run dev`. A variable set on the command line
   beats `.env.local`, which may still point at a deleted database. Never open or edit `.env*` files.
 - **`SARVAM_API_KEY` is set on Vercel** for Production and Preview only, and can't be read back. It is
@@ -183,6 +183,9 @@ Keep logic in pure modules with tests, and `BillForm.js` (already about 1,000 li
 
 ### Reading speech
 
+A number or a price with no name is `unsure`, not a line, and so is "nahi" or "galat" inside a longer
+line. "Party" and a line said in one breath become two actions.
+
 1. **Strip fillers** from the start (haan, achha, aur, phir, bhaiya, ok) and end (likh do, likho), in
    both scripts, along with closing punctuation.
 2. **Check for a command.** The whole utterance must be the command; a command word inside a longer
@@ -243,9 +246,13 @@ Work test-first. Steps 1 to 4 don't depend on each other.
 
 ### 0. Previews get their own database
 
-A Neon branch used only by Vercel's Preview setting. The user has agreed, and has to approve a Vercel
-sign-in. **Done when** a preview deployment and the live site show different `DATABASE_URL` hosts.
-Until then, nobody should open a preview link.
+The database exists: `mnemon-preview`, on Neon's free plan in Singapore, set on Vercel for Preview only
+as `PREVIEW_DATABASE_URL`. The live connection was not changed. It starts empty, so previews show the
+demo items and customers rather than the shop's.
+
+What is left is in `lib/db.js`: when `VERCEL_ENV` is `preview`, use `PREVIEW_DATABASE_URL`, and stop with
+an error if it is missing. Never fall back to `DATABASE_URL`. **Done when** a test covers both, and a bill
+saved on a preview does not appear on the live site.
 
 ### 1. Final bill, charges and round-off
 
@@ -357,9 +364,8 @@ them outside the repo.
    rate, 5 with darjan or packet, 5 with numbers over 100, and 5 said fast or with short names. Also 10
    customers ("party" and the name), a few commands ("pehla", "nahi, do sau", "hata do", "bill
    poora"), a list of what each recording says, and one 5-minute recording of plain shop noise.
-2. **A working Sarvam key with credit**, given through a private card.
-3. **A Vercel sign-in** for step 0.
-4. **Which phone, tablet and computer** the shop uses.
+2. **A working Sarvam key with credit.** Given on 24 December, and it works.
+3. **Which phone, tablet and computer** the shop uses.
 
 ## Cost
 
@@ -375,8 +381,10 @@ offline.
 
 ## Not checked
 
-- Real speech of any kind. All results above come from typed text in the shapes Sarvam documents.
-- How long Sarvam takes to answer. Aim for a row within 2 seconds of finishing a line.
+- Real people speaking. 14 lines spoken by the Mac's Hindi voice went through the real service: every
+  mode answered in under a second, `codemix` turned "do sau, paanch wala" into 205 as feared, and
+  `verbatim` kept it. `verbatim` also heard "sau" as सो once, which loses the quantity, so watch for that
+  in the recordings.
 - Whether Sarvam keeps the audio it receives. The pages read don't say.
 - `@ricky0123/vad-web` on a real iPhone.
 - What the 80 and 11,414 on the sample slip are. The user hasn't said.
