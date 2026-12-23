@@ -25,7 +25,7 @@ export default function BillActions({ billId, isCancelled }) {
         setConfirming(false);
       }
     } catch {
-      setError("Could not cancel the bill.");
+      setError("Could not cancel the bill. Check your connection, or sign in again in another tab, then retry.");
     } finally {
       inFlight.current = false;
       setPending(false);

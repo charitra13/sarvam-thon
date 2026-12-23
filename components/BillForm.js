@@ -24,7 +24,7 @@ import {
   serializeDraft,
   markRowOnce,
 } from "../lib/draft.js";
-import { formatMoney } from "./format.js";
+import { formatBillDate, formatMoney } from "./format.js";
 import styles from "./BillForm.module.css";
 
 const normText = (value) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -329,6 +329,7 @@ function RowPicker({
           <button
             type="button"
             className={`btn ${styles.smallBtn}`}
+            disabled={!onceName.trim()}
             onClick={() => onUseOnce(row.key, onceName)}
           >
             Use on this bill only
@@ -634,6 +635,7 @@ export default function BillForm({
   const [announcement, setAnnouncement] = useState("");
   const [saveError, setSaveError] = useState("");
   const [errorRowIdx, setErrorRowIdx] = useState(null);
+  const [savedElsewhere, setSavedElsewhere] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const didInitRef = useRef(false);
@@ -1015,10 +1017,17 @@ export default function BillForm({
     else if (message.includes("rate")) handle.rateInput?.focus();
   }
 
-  async function handleSave() {
+  async function handleSave(newSaveKey) {
     if (savingRef.current) return;
     setSaveError("");
     setErrorRowIdx(null);
+    setSavedElsewhere(null);
+
+    if (lineText.trim()) {
+      setSaveError("One line is typed but not added. Add it or clear it, then save.");
+      lineInputRef.current?.focus();
+      return;
+    }
 
     const unresolvedIdx = draft.rows.findIndex((r) => r.status === "ask" || r.status === "none");
     if (unresolvedIdx >= 0) {
@@ -1028,8 +1037,8 @@ export default function BillForm({
       return;
     }
 
-    const saveKey = draft.save_key || makeUuid();
-    if (!draft.save_key) {
+    const saveKey = newSaveKey || draft.save_key || makeUuid();
+    if (saveKey !== draft.save_key) {
       setDraft((prev) => ({ ...prev, save_key: saveKey }));
     }
 
@@ -1059,6 +1068,12 @@ export default function BillForm({
       const result = await saveBillAction(payload);
       if (result?.error) {
         setSaveError(result.error);
+        savingRef.current = false;
+        setSaving(false);
+        return;
+      }
+      if (result?.changed) {
+        setSavedElsewhere(result.id);
         savingRef.current = false;
         setSaving(false);
         return;
@@ -1119,8 +1134,14 @@ export default function BillForm({
 
       {!conflict && restoredBanner && (
         <div className={styles.banner} role="region" aria-label="Restored bill">
-          <span>Restored your unfinished bill.</span>
+          <span>
+            Restored your unfinished bill.
+            {draft.invoice_date !== defaultDate && ` Its date is ${formatBillDate(draft.invoice_date) || "empty"}.`}
+          </span>
           <div className={styles.bannerActions}>
+            {draft.invoice_date !== defaultDate && (
+              <button type="button" className="btn" onClick={() => setDraft((prev) => ({ ...prev, invoice_date: defaultDate }))}>Use today’s date</button>
+            )}
             {confirmReset ? (
               <>
                 <span>Clear everything typed?</span>
@@ -1361,6 +1382,12 @@ export default function BillForm({
               value={lineText}
               onChange={(e) => setLineText(e.target.value)}
               onKeyDown={handleLineKeyDown}
+              onPaste={(e) => {
+                const lines = e.clipboardData.getData("text").split(/\r?\n/).filter((line) => line.trim());
+                if (lines.length < 2) return;
+                e.preventDefault();
+                lines.forEach(addLine);
+              }}
             />
           </label>
           <button
@@ -1372,10 +1399,18 @@ export default function BillForm({
           </button>
         </div>
 
+        {savedElsewhere && (
+          <div className={styles.saveError} role="alert">
+            <span>This bill was already saved as Bill {savedElsewhere}, and what is on screen is different. It has not been saved.</span>
+            <a className="btn" href={`/invoices/${savedElsewhere}`} target="_blank" rel="noreferrer">Open Bill {savedElsewhere}</a>
+            <button type="button" className="btn btn--red" onClick={() => handleSave(makeUuid())}>Save this as a separate bill</button>
+          </div>
+        )}
+
         {saveError && errorRowIdx === null && (
           <div className={styles.saveError} role="alert">
             <span>{saveError}</span>
-            <button type="button" className="btn" onClick={handleSave} disabled={saving}>
+            <button type="button" className="btn" onClick={() => handleSave()} disabled={saving}>
               Retry
             </button>
           </div>
@@ -1406,7 +1441,7 @@ export default function BillForm({
             <button
               type="button"
               className={`btn btn--red ${styles.saveBtn}`}
-              onClick={handleSave}
+              onClick={() => handleSave()}
               disabled={saving || !ready}
             >
               {saving ? "Saving…" : "Save bill"}

@@ -43,7 +43,7 @@ function ItemRow({ item }) {
         setSaved(true);
       }
     } catch {
-      setError("Could not update the item.");
+      setError("Could not update the item. Check your connection, or sign in again in another tab, then retry.");
     } finally {
       inFlight.current = false;
       setPending(false);

@@ -74,7 +74,7 @@ export async function addItemAction(_prev, formData) {
   return attempt("Could not add the item.", async () => {
     if (!(formData instanceof FormData)) return { error: "Could not add the item." };
     const item = {
-      name: String(formData.get("name") ?? "").trim().toUpperCase(),
+      name: String(formData.get("name") ?? "").trim(),
       category: String(formData.get("category") ?? "").trim() || "Uncategorized",
       unit: String(formData.get("unit") ?? "").trim() || "pc",
       sell_price: formData.get("sell_price"),

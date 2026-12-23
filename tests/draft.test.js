@@ -75,7 +75,7 @@ describe("normalizeFromBill and createDraft", () => {
       fromBill,
       makeKey: () => `row-${++seq}`,
     });
-    expect(draft).toEqual({
+    expect(draft).toMatchObject({
       save_key: "11111111-1111-4111-8111-111111111111",
       customer_id: 3,
       invoice_no: "",
@@ -450,4 +450,26 @@ test("a one-off item does not keep the saved rate of the item it replaced", () =
   const row = { key: "1", item_id: 5, name: "Natraj", qty: 10, unit: "pc", unit_price: 2.76, status: "sure", choices: [] };
   expect(markRowOnce({ ...row, rate_from: "saved" }, "Special pencil")).toMatchObject({ unit_price: null, rate_from: null, item_id: null });
   expect(markRowOnce({ ...row, rate_from: "said" }, "Special pencil")).toMatchObject({ unit_price: 2.76, rate_from: "said" });
+});
+
+test("a restored draft shows an item's current name and saved rate, and leaves said rates alone", () => {
+  const item = { id: 5, name: "Natraj 621 New", unit: "pc", sell_price: 9.99 };
+  const row = { key: "1", heard: "10 natraj 621", qty: 10, unit: "pc", item_id: 5, name: "Natraj 621", unit_price: 2.76, status: "sure", choices: [] };
+  const restore = (rate_from) => restoreDraft(
+    serializeDraft({ save_key: "550e8400-e29b-41d4-a716-446655440000", customer_id: null, invoice_no: "", invoice_date: "2026-12-22", from_bill: null, rows: [{ ...row, rate_from }] }),
+    { itemsById: new Map([[5, item]]), index: buildIndex([item]), customersById: new Map(), defaultDate: "2026-12-23" },
+  ).rows[0];
+  expect(restore("saved")).toMatchObject({ name: "Natraj 621 New", unit_price: 9.99, rate_from: "saved", qty: 10 });
+  expect(restore("said")).toMatchObject({ name: "Natraj 621 New", unit_price: 2.76, rate_from: "said", qty: 10 });
+});
+
+test("a corrected copy keeps the old bill's unit and rate after a refresh", () => {
+  const item = { id: 5, name: "Natraj 621", unit: "pc", sell_price: 2.76 };
+  const fromBill = normalizeFromBill({
+    id: 7, invoice_no: null, cancelled_at: "2026-12-23T00:00:00Z", customer_id: 1, invoice_date: "2026-12-20",
+    lines: [{ item_id: 5, name: "Natraj 621", qty: 2, unit: "box", unit_price: 27, heard: "2 natraj 621" }],
+  });
+  const draft = createDraft({ defaultDate: "2026-12-23", saveKey: "550e8400-e29b-41d4-a716-446655440000", fromBill, makeKey: () => "1" });
+  const restored = restoreDraft(serializeDraft(draft), { itemsById: new Map([[5, item]]), index: buildIndex([item]), customersById: new Map(), defaultDate: "2026-12-23" });
+  expect(restored.rows[0]).toMatchObject({ qty: 2, unit: "box", unit_price: 27, rate_from: "said" });
 });

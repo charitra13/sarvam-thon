@@ -30,7 +30,7 @@ export default async function BillPage({ params, searchParams }) {
 
       {alreadySaved && (
         <p className={`${styles.notice} no-print`} role="status">
-          This bill was already saved. If you changed anything after that, cancel it and make a corrected bill.
+          This bill was already saved, so it was not saved again.
         </p>
       )}
 

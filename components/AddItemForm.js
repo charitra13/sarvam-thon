@@ -33,7 +33,7 @@ export default function AddItemForm({ categories = [] }) {
       if (result?.error) {
         setError(result.error);
       } else if (result?.ok) {
-        setSavedName(result.item?.name || name.trim().toUpperCase());
+        setSavedName(result.item.name);
         setName("");
         setUnit("pc");
         setRate("");
@@ -41,7 +41,7 @@ export default function AddItemForm({ categories = [] }) {
         setError("Could not add the item.");
       }
     } catch {
-      setError("Could not add the item.");
+      setError("Could not add the item. Check your connection, or sign in again in another tab, then retry.");
     } finally {
       inFlight.current = false;
       setPending(false);

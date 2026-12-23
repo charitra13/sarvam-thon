@@ -74,7 +74,7 @@ export default function CustomersPanel({ initialCustomers }) {
         setError("Could not add the customer.");
       }
     } catch {
-      setError("Could not add the customer.");
+      setError("Could not add the customer. Check your connection, or sign in again in another tab, then retry.");
     } finally {
       inFlight.current = false;
       setPending(false);

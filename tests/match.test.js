@@ -1,7 +1,7 @@
 // Finding the items a spoken or typed description could mean.
 // tests/fixtures/catalog.json is the full 3,950-item shop catalog (ids, names, units, list prices; no cost or stock).
 import { describe, expect, test } from "bun:test";
-import { aliasKey, aliasLearnable, buildIndex, candidateConflict, contextualDescription, findCandidates, lookalikes } from "../lib/catalog.js";
+import { aliasKey, aliasLearnable, buildIndex, findCandidates, lookalikes } from "../lib/catalog.js";
 import rows from "./fixtures/catalog.json";
 
 const items = rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name, category, unit, sell_price }));
