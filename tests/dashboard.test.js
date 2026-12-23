@@ -19,7 +19,7 @@ if (!testUrl) {
   // Bun runs every test file in one process, and these modules remember the connection and that the
   // tables exist. Each file resets the database, so it needs them fresh.
   function forgetDatabase() {
-    delete globalThis.__munshiSql;
+    delete globalThis.__mnemonSql;
     for (const path of ["../lib/db.js", "../lib/data.js"]) delete require.cache[require.resolve(path)];
   }
   forgetDatabase();

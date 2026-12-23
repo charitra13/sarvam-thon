@@ -16,7 +16,7 @@ beforeEach(() => {
 
 describe("configuration", () => {
   test("exports session constants and reports configured only for 12+ character password", () => {
-    expect(SESSION_COOKIE).toBe("munshi_session");
+    expect(SESSION_COOKIE).toBe("mnemon_session");
     expect(SESSION_DAYS).toBe(30);
     expect(isConfigured()).toBe(true);
 
