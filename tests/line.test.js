@@ -190,6 +190,23 @@ describe("parseLine", () => {
     expect(parseLine("tees doms eraser").qty).toBe(30);
   });
 
+  test("reads everyday spellings that drop a nasal or shorten a vowel", () => {
+    const spellings = [
+      ["dus", 10], ["baais", 22], ["taitis", 33], ["chautis", 34], ["paitis", 35], ["saitis", 37], ["unchalis", 39], ["taitalis", 43], ["paitalis", 45], ["saitalis", 47],
+      ["trepan", 53], ["chausath", 64], ["paisath", 65], ["pichattar", 75], ["satattar", 77], ["navve", 90], ["banave", 92], ["ninanve", 99],
+    ];
+    for (const [word, value] of spellings) {
+      expect([word, parseLine(`${word} doms eraser`).qty]).toEqual([word, value]);
+      expect([word, parseLine(`do sau ${word} doms eraser`).qty]).toEqual([word, 200 + value]);
+    }
+  });
+
+  test("asks when the word after sau could be two numbers, but not for item words", () => {
+    for (const word of ["tera", "sath", "sat"]) expect([word, parseLine(`do sau ${word} doms eraser`).qty]).toEqual([word, null]);
+    expect(parseLine("sau pan masala")).toMatchObject({ qty: 100, name: "pan masala" });
+    expect(parseLine("sau star pencil")).toMatchObject({ qty: 100, name: "star pencil" });
+  });
+
   test("leaves number visible when word after sau/hazaar/lakh or before paise is near-miss", () => {
     expect(parseLine("do sau pachyass doms eraser")).toEqual({
       raw: "do sau pachyass doms eraser", qty: null, unit: null, name: "do sau pachyass doms eraser", printed_price: null, rate: null,
