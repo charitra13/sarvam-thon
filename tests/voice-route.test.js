@@ -156,12 +156,12 @@ describe("POST /api/voice", () => {
   });
 
   test("takes what browsers record, and nothing that isn't audio", async () => {
-    for (const type of ["audio/webm;codecs=opus", "audio/mp4", "audio/wav", "Audio/WAV", "audio/ogg; codecs=opus"]) {
+    for (const type of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/mp4;codecs=mp4a.40.2", "audio/wav", "Audio/WAV", "audio/ogg; codecs=opus", "audio/mpeg", "audio/aac"]) {
       answerWith(heard("sau rubber"));
       expect(await post("sau rubber", type)).toEqual([200, { text: "sau rubber" }]);
     }
     const refused = [415, { error: "This browser's recording can't be used. Type the line instead." }];
-    for (const type of ["video/mp4", "text/plain", "application/json", "audio/", "xaudio/wav", null]) {
+    for (const type of ["video/mp4", "text/plain", "application/json", "audio/", "xaudio/wav", "audio/midi", "audio/webmx", "audio/x-ms-wma;codecs=opus", null]) {
       const calls = answerWith(heard("sau rubber"));
       expect(await post(new TextEncoder().encode("sau rubber"), type)).toEqual(refused);
       expect(calls).toHaveLength(0);
@@ -243,5 +243,15 @@ describe("POST /api/voice", () => {
     globalThis.fetch = (url, { signal }) => new Promise((resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
     expect(await post("sau rubber")).toEqual(tooSlow);
     expect(timeout.mock.calls).toEqual([[15000]]);
+
+    // An upload that stops halfway: nobody is asked, and the connection is let go.
+    const calls = answerWith(heard("sau rubber"));
+    let letGo = false;
+    const stuck = new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(1000)); }, cancel() { letGo = true; } });
+    expect(await post(stuck)).toEqual(tooSlow);
+    expect(calls).toHaveLength(0);
+    expect(letGo).toBe(true);
+    // One limit for the upload and the answer together, not one each.
+    expect(timeout.mock.calls).toEqual([[15000], [15000]]);
   });
 });
