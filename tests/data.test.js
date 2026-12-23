@@ -159,15 +159,23 @@ if (!testUrl) {
       });
     });
 
-    test("saving again after a lost reply says the bill was already saved", async () => {
+    test("saving again after a lost reply says so, and says when the content has changed since", async () => {
       const bill = {
         save_key: "88888888-8888-4888-8888-888888888888", customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10",
-        lines: [{ item_id: null, name: "Pen", qty: 1, unit: "pc", unit_price: 10, heard: null }],
+        lines: [{ item_id: null, name: "Pen", qty: 1, unit: "pc", unit_price: 10, heard: "ek pen" }],
       };
-      const first = await data.createBill(bill);
-      const again = await data.createBill({ ...bill, lines: [{ ...bill.lines[0], qty: 500 }] });
-      expect(first.already_saved).toBe(false);
-      expect(again).toEqual({ id: first.id, already_saved: true });
+      const [line] = bill.lines;
+      const { id, already_saved } = await data.createBill(bill);
+      expect(already_saved).toBe(false);
+      expect(await data.createBill(bill)).toEqual({ id, already_saved: true, changed: false });
+
+      // Two tabs can share one unfinished bill; the second must not vanish behind the first.
+      const { customer } = await data.addCustomer({ name: "Second Tab Stores" });
+      for (const other of [
+        { ...bill, customer_id: customer.id }, { ...bill, invoice_no: "77" }, { ...bill, invoice_date: "2026-03-11" },
+        { ...bill, lines: [{ ...line, qty: 500 }] }, { ...bill, lines: [{ ...line, unit_price: 11 }] }, { ...bill, lines: [line, line] },
+      ]) expect(await data.createBill(other)).toEqual({ id, already_saved: true, changed: true });
+      expect((await data.getBill(id)).total).toBe(10);
     });
 
     test("a retry does not leave a gap in the bill numbers", async () => {
@@ -288,6 +296,20 @@ if (!testUrl) {
       expect((await data.searchBills({ from: "2026-04-01", to: "2026-04-01" })).bills.map((b) => b.id)).toEqual([b1]);
       expect((await data.searchBills({ from: "2026-02-30", to: "bad", customer_id: "oops", page: 999 })).page).toBe(1);
       expect((await data.searchBills({ q: "no-such-match-xyz" }))).toEqual({ bills: [], count: 0, page: 1, pages: 1 });
+    });
+
+    test("finds a phone number however it was typed, and the word bill alone is not a match", async () => {
+      const { customer } = await data.addCustomer({ name: "Phone Format Traders", phone: "+91 98110 23456" });
+      const { id } = await data.createBill({
+        save_key: "77777777-7777-4777-8777-777777777773", customer_id: customer.id, invoice_no: "ZX-1", invoice_date: "2026-06-01",
+        lines: [{ item_id: null, name: "Slate", qty: 1, unit: "pc", unit_price: 3, heard: null }],
+      });
+      for (const q of ["9811023456", "98110 23456", "98110-23456", "+919811023456"]) {
+        expect([q, (await data.searchBills({ q })).bills.map((b) => b.id)]).toEqual([q, [id]]);
+      }
+      expect((await data.searchBills({ q: "ll", customer_id: customer.id })).count).toBe(0);
+      expect((await data.searchBills({ q: "bill", customer_id: customer.id })).count).toBe(0);
+      expect((await data.searchBills({ q: "bill ZX-1", customer_id: customer.id })).count).toBe(1);
     });
 
     test("reaches every bill for a customer past 50 and past 500 bills", async () => {
