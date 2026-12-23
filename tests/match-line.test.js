@@ -225,6 +225,8 @@ describe("matchLine", () => {
       ["10 SAAT FERO WALLE HAND WRITTEN NOTES", 640, 10, 253.12],
       ["पाँच Subodh All in One छह", 1372, 5, 207],
     ]) expect([phrase, draftLine(index, phrase)]).toMatchObject([phrase, { status: "sure", item_id, qty, unit_price }]);
+    // The 50 is part of the rate, not of "Sketch Book 50/-".
+    expect(draftLine(index, "10 8628 sketch book rate do pachaas")).toMatchObject({ status: "ask", unit_price: null });
     // Another number is another item.
     expect(draftLine(index, "पचास नटराज पेंसिल छः सौ बाईस").status).toBe("ask");
     // "आठ" is not the "Att" of the register with No 1.
@@ -387,6 +389,8 @@ describe("draftLine and chooseItem", () => {
       "10 natraj 621 pencil rate ₹0", "10 natraj 621 pencil rate ₹2.555", "10 natraj 621 pencil ₹2.555", "दस नटराज 621 पेंसिल रेट ₹शून्य",
       "10 natraj 621 pencil रेट 2,50", "10 natraj 621 pencil ₹2,50", "10 natraj 621 pencil @2,50", "10 natraj 621 pencil Rs.2,50", "10 natraj 621 pencil 2,50 rupaye",
       "10 natraj 621 pencil 2,50 ke hisaab se", "10 natraj 621 pencil rate2.50", "10 natraj 621 pencil rate 40/-", "10 natraj 621 pencil rate",
+      // "Do pachaas" is 2.50 to the person who says it.
+      "das natraj 621 pencil rate do pachaas", "दस नटराज 621 पेंसिल रेट दो पचास", "10 natraj 621 pencil rate 2 50", "10 natraj 621 pencil ₹2 50", "das natraj 621 pencil do rupaye pachaas",
       "दस नटराज 621 पेंसिल शून्य रुपये", "das natraj 621 pencil do rupaye pachyass paise", "10 natraj 621 pencil rate 100000000",
     ]) {
       const row = draftLine(index, phrase);

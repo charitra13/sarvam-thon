@@ -310,6 +310,12 @@ describe("parseLine", () => {
     for (const text of ["10 pen rate 2,50", "10 pen ₹2,50", "10 pen @2,50", "10 pen rs.2,50", "10 pen 2,50 rupaye", "10 pen 2,50rs", "10 pen rate 1,5"]) expect([text, read(text).qty, read(text).rate]).toEqual([text, 10, null]);
   });
 
+  test("a quantity may still come right after the rate", () => {
+    for (const text of ["pen rate 5 100 pcs", "rate 5 100 pcs pen", "pen 5 rupaye 100 pcs"]) expect(read(text)).toEqual({ qty: 100, unit: "pcs", name: "pen", printed_price: null, rate: 5 });
+    expect(read("pen rate 5 do darjan")).toMatchObject({ qty: 24, rate: 5 });
+    for (const text of ["rate 5 100 pen", "5 rupaye 100 pen"]) expect(read(text)).toMatchObject({ qty: 100, name: "pen", rate: 5 });
+  });
+
   test("a figure no bill could hold is asked for, not rounded", () => {
     expect(read("10 pen rate 1.005")).toMatchObject({ qty: 10, rate: null });
     expect(read("10 pen rate 4.35")).toMatchObject({ qty: 10, rate: 4.35 });
