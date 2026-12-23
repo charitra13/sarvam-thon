@@ -157,7 +157,6 @@
   margin: 0 0 18px;
   padding: 12px 16px;
   border: 1.5px solid var(--amber, #c77d12);
-  border-left-width: 5px;
   border-radius: 3px;
   background: var(--card, #fbf6ec);
   color: var(--ink, #1e1b16);
