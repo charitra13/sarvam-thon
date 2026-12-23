@@ -109,6 +109,15 @@ describe("asks instead of picking", () => {
     expect(pick("New Shri Ram Store", list)).toBe("New Shri Ram Store");
   });
 
+  test("initials in another order, or said more often, are another shop", () => {
+    const list = [{ id: 1, name: "S.K. Traders" }, { id: 2, name: "R. Traders", address: "R. Nagar" }];
+    for (const said of ["K.S. Traders", "के एस ट्रेडर्स", "KS Traders"]) expect(matchCustomer(list, said)).toEqual({ customer: null, choices: [list[0]] });
+    for (const said of ["R.R. Traders", "आर आर ट्रेडर्स"]) expect(matchCustomer(list, said)).toEqual({ customer: null, choices: [list[1]] });
+    expect(matchCustomer([{ id: 3, name: "Ram Ram Store" }], "Ram Store").customer).toBeNull();
+    expect(pick("एस के ट्रेडर्स", list)).toBe("S.K. Traders");
+    expect(pick("R. Traders R. Nagar", list)).toBe("R. Traders");
+  });
+
   test("two spellings of one name", () => {
     const list = [{ id: 1, name: "Verma Book Depot" }, { id: 2, name: "Varma Book Depot" }];
     for (const said of ["Verma Book Depot", "वर्मा बुक डिपो"]) expect(pick(said, list)).toEqual(expect.arrayContaining(["Verma Book Depot", "Varma Book Depot"]));
