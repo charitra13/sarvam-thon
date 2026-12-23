@@ -26,7 +26,7 @@ export default function BillNotices({
         </div>
       )}
 
-      {micNotice && <p className={cn(box, "shrink-0", micFailed ? wrong : ask)} role="alert">{micNotice}</p>}
+      {micNotice && <p className={cn(box, "shrink-0", micFailed ? wrong : ask)} role={micFailed ? "alert" : "status"}>{micNotice}</p>}
 
       {failed.length > 0 && (
         <div className={cn(box, "shrink-0", wrong)} role="alert">

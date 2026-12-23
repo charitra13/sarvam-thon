@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { hearClip, lastFor, undoSpoken } from "../lib/spoken-bill.js";
+import { useEffect, useRef, useState } from "react";
+import { hearClip, lastFor, stillStands, undoSpoken } from "../lib/spoken-bill.js";
 import { readSpoken } from "../lib/spoken.js";
 import { formatMoney } from "./format.js";
 import { useVoice } from "./useVoice.js";
-import { toast } from "@/components/ui/toast.js";
+import { closeToasts, toast } from "@/components/ui/toast.js";
 
 // The mic went off by itself, and nothing has to be done about it.
 const MIC_TOASTS = {
@@ -22,7 +22,11 @@ const MIC_NOTICES = {
   mic_lost: "The microphone stopped. Check it, then tap Speak again.",
   load_failed: "Continuous listening did not load. Hold the mic to speak one item, or type the line.",
 };
-const NOTHING_HEARD = "Nothing was heard. Hold the mic and speak again.";
+// The last recording had no words in it. Noise does that too, so while listening it is only a quiet note.
+const NO_WORDS = {
+  hold: "Nothing was heard. Hold the mic and speak again.",
+  tap: "Didn’t catch that. Say it again if a line is missing.",
+};
 
 const TOAST_TEXT = {
   customer: ({ customer }) => `Customer: ${customer.name}`,
@@ -35,9 +39,10 @@ const TOAST_TEXT = {
 // Joins the microphone to the bill. `draftRef` is the bill as it is now, because several recordings can
 // come back before the next render. `ask` is the question on the screen, and `where` the rest of what the
 // words need to know about it.
-export function useSpokenBill({ draftRef, change, ask, where, makeKey, disabled, onChanges, onUndone, onChangeCustomer, onListen, onEnd }) {
-  const [nothingHeard, setNothingHeard] = useState(false);
+export function useSpokenBill({ draft: shown, draftRef, change, ask, where, makeKey, disabled, onChanges, onUndone, onChangeCustomer, onListen, onEnd }) {
+  const [noWords, setNoWords] = useState(null);
   const [hidden, setHidden] = useState(false);
+  const offerRef = useRef(null); // the last message with a button
 
   function undo(done) {
     const undone = undoSpoken(draftRef.current, done);
@@ -55,20 +60,28 @@ export function useSpokenBill({ draftRef, change, ask, where, makeKey, disabled,
   }
 
   function onHeard(clip, text, behind) {
-    setNothingHeard(clip.by === "hold" && !text.trim());
     const { draft, changes, last } = hearClip(draftRef.current, text, { about: clip.about, ...where(), makeKey });
     passOn(clip, last, behind);
+    // Words that were not clear don't count, so chatter in the shop can't keep the microphone on.
+    const didSomething = changes.some(({ type }) => type !== "heard" && type !== "finish");
+    if (didSomething) voice.noteChange();
+    if (didSomething || !changes.length) setNoWords(changes.length ? null : clip.by);
     if (!changes.length) return;
     onChanges(changes);
     change(() => draft);
     for (const done of changes) {
       if (!TOAST_TEXT[done.type]) continue;
       const action = done.type === "customer" ? { label: "Change", onClick: onChangeCustomer } : { label: "Undo", onClick: () => undo(done) };
-      toast(TOAST_TEXT[done.type](done), { action, timeout: 8000 });
+      offerRef.current = { done, id: toast(TOAST_TEXT[done.type](done), { action, timeout: 8000 }) };
     }
-    // Words that were not clear don't count, so chatter in the shop can't keep the microphone on.
-    if (changes.some(({ type }) => type !== "heard" && type !== "finish")) voice.noteChange();
   }
+
+  // Goes away once it is no longer true, so an Undo can't bring back a rate that was for another item.
+  useEffect(() => {
+    if (!offerRef.current || stillStands(shown, offerRef.current.done)) return;
+    closeToasts(offerRef.current.id);
+    offerRef.current = null;
+  }, [shown]);
 
   const voice = useVoice({
     disabled,
@@ -85,7 +98,7 @@ export function useSpokenBill({ draftRef, change, ask, where, makeKey, disabled,
 
   useEffect(() => {
     if (status !== "starting") return;
-    setNothingHeard(false);
+    setNoWords(null);
     setHidden(false);
   }, [status]);
 
@@ -104,5 +117,14 @@ export function useSpokenBill({ draftRef, change, ask, where, makeKey, disabled,
     return () => window.removeEventListener("offline", lost);
   }, []);
 
-  return { voice, micNotice: hidden ? null : nothingHeard ? NOTHING_HEARD : MIC_NOTICES[stopReason] ?? null, micFailed: !nothingHeard && stopReason !== "hold_again", hideMicNotice: () => setHidden(true) };
+  const notice = (!hidden && MIC_NOTICES[stopReason]) || NO_WORDS[noWords] || null;
+  return {
+    voice,
+    micNotice: notice,
+    micFailed: notice === MIC_NOTICES[stopReason] && stopReason !== "hold_again",
+    hideMicNotice() {
+      setNoWords(null);
+      setHidden(true);
+    },
+  };
 }

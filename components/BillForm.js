@@ -333,6 +333,7 @@ export default function BillForm({
   }, [index, change, announce]);
 
   const { voice, micNotice, micFailed, hideMicNotice } = useSpokenBill({
+    draft,
     draftRef,
     change,
     ask,

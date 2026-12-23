@@ -8,9 +8,10 @@ const manager = ToastPrimitive.createToastManager();
 
 // Shown under the top bar, and read out by screen readers. `action` is one button: { label, onClick }.
 // It replaces an older one, except that plain news lets an Undo come back if it still has time left.
+// Gives an id for closeToasts.
 export function toast(title, { action, timeout = 3000 } = {}) {
   if (action) manager.close();
-  manager.add({
+  return manager.add({
     title,
     timeout,
     actionProps: action && {
@@ -23,7 +24,7 @@ export function toast(title, { action, timeout = 3000 } = {}) {
   });
 }
 
-export const closeToasts = () => manager.close();
+export const closeToasts = (id) => manager.close(id);
 
 function Toasts() {
   return ToastPrimitive.useToastManager().toasts.map((item) => (
