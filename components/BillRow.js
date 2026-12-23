@@ -3,6 +3,7 @@
 import { XIcon } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { lineTotal } from "../lib/bill.js";
+import { editRowQty, editRowRate } from "../lib/draft.js";
 import RowPicker, { ItemRate, preventEnterSave, stopWheel } from "./RowPicker.js";
 import { Money } from "./Figures.js";
 import { cn } from "@/lib/utils";
@@ -41,8 +42,6 @@ const BillRow = memo(function BillRow({
 }) {
   const [qtyText, setQtyText] = useState(row.qty == null ? "" : String(row.qty));
   const [rateText, setRateText] = useState(row.unit_price == null ? "" : String(row.unit_price));
-  const qtyFocusedRef = useRef(false);
-  const rateFocusedRef = useRef(false);
   const qtyInputRef = useRef(null);
   const rateInputRef = useRef(null);
   const rowElRef = useRef(null);
@@ -56,12 +55,13 @@ const BillRow = memo(function BillRow({
     return () => registerRowEl(row.key, null);
   }, [row.key, registerRowEl]);
 
+  // What is typed stays as it is, such as "2.", unless the bill says something else after an answer or an undo.
   useEffect(() => {
-    if (!qtyFocusedRef.current) setQtyText(row.qty == null ? "" : String(row.qty));
+    if (editRowQty(row, qtyText).qty !== row.qty) setQtyText(row.qty == null ? "" : String(row.qty));
   }, [row.qty]);
 
   useEffect(() => {
-    if (!rateFocusedRef.current) setRateText(row.unit_price == null ? "" : String(row.unit_price));
+    if (editRowRate(row, rateText).unit_price !== row.unit_price) setRateText(row.unit_price == null ? "" : String(row.unit_price));
   }, [row.unit_price]);
 
   const amount = lineTotal(row);
@@ -135,11 +135,7 @@ const BillRow = memo(function BillRow({
             aria-invalid={needsQty || undefined}
             placeholder="Qty"
             value={qtyText}
-            onFocus={() => { qtyFocusedRef.current = true; }}
-            onBlur={() => {
-              qtyFocusedRef.current = false;
-              setQtyText(row.qty == null ? "" : String(row.qty));
-            }}
+            onBlur={() => setQtyText(row.qty == null ? "" : String(row.qty))}
             onChange={(e) => {
               setQtyText(e.target.value);
               onQtyChange(row.key, e.target.value);
@@ -179,11 +175,7 @@ const BillRow = memo(function BillRow({
             aria-invalid={needsRate || undefined}
             placeholder="Rate"
             value={rateText}
-            onFocus={() => { rateFocusedRef.current = true; }}
-            onBlur={() => {
-              rateFocusedRef.current = false;
-              setRateText(row.unit_price == null ? "" : String(row.unit_price));
-            }}
+            onBlur={() => setRateText(row.unit_price == null ? "" : String(row.unit_price))}
             onChange={(e) => {
               setRateText(e.target.value);
               onRateChange(row.key, e.target.value);
