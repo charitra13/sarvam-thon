@@ -257,11 +257,10 @@ export default function BillForm({
 
   // Once the bill has ended, questions go from the top. Until then the newest one comes first.
   const guide = stage === "add" ? guideKey : guideKey ?? "";
-  const where = { index, customers: allCustomers, guideKey: guide, pickerKey: pickerState.key };
   const question = activeQuestion(draft.rows, { guideKey: guide, pickerKey: pickerState.key });
   const questionKey = question?.key ?? null;
   // What a lone 1, 2 or 3 would answer.
-  const ask = activeAsk(draft, where);
+  const ask = activeAsk(draft, { customers: allCustomers, guideKey: guide, pickerKey: pickerState.key });
   const customerQuestion = draft.heard_customer && {
     name: draft.heard_customer.name,
     choices: matchCustomer(allCustomers, draft.heard_customer.name).choices,
@@ -336,7 +335,13 @@ export default function BillForm({
   const { voice, micNotice, micFailed, hideMicNotice } = useSpokenBill({
     draftRef,
     change,
-    where: () => where,
+    ask,
+    where: () => ({
+      index,
+      customers: allCustomers,
+      pickerKey: pickerState.key,
+      typingKey: /^(?:qty|unit|rate)-(.+)/.exec(document.activeElement?.id)?.[1],
+    }),
     makeKey: makeRowKey,
     disabled: !ready || saving,
     onChanges(changes) {
@@ -346,7 +351,6 @@ export default function BillForm({
       for (const { type, row, after, name } of changes) {
         if (type === "line") {
           setGuideKey(null);
-          if (stage === "add") where.guideKey = null; // the next recording can come before the next render
           said.push(describeAdded(row));
         }
         if (type === "line" || type === "qty" || type === "rate") showKeyRef.current = (row ?? after).key;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildIndex } from "../lib/catalog.js";
-import { activeAsk, hearClip, undoSpoken } from "../lib/spoken-bill.js";
+import { activeAsk, hearClip, lastFor, stillStands, undoSpoken } from "../lib/spoken-bill.js";
 
 const items = [
   { id: 1, name: "NATRAJ 621 PENCIL", unit: "pc", sell_price: 5 },
@@ -11,13 +11,16 @@ const customers = [{ id: 7, name: "Verma Book Depot" }, { id: 8, name: "Gupta St
 const index = buildIndex(items);
 const EMPTY = { customer_id: null, rows: [] };
 
-// Says each clip in turn, and gives back the bill and what the last one did.
+// What someone who starts to speak now sees on the screen.
+const seen = (draft, where) => ({ ask: activeAsk(draft, { customers, ...where }), last: draft.rows.at(-1) ?? null });
+
+// Says each clip once the one before it is on the bill, and gives back the bill and what the last one did.
 function say(draft, ...clips) {
   let changes = [];
   let n = 0;
   const start = draft.rows.length ? "later" : "k";
   for (const text of clips) {
-    ({ draft, changes } = hearClip(draft, text, { index, customers, makeKey: () => `${start}${(n += 1)}` }));
+    ({ draft, changes } = hearClip(draft, text, { about: seen(draft), index, customers, makeKey: () => `${start}${(n += 1)}` }));
   }
   return { draft, changes };
 }
@@ -70,6 +73,88 @@ describe("a spoken correction", () => {
   });
 });
 
+// Says a clip about the bill as it was, on the bill as it is by the time the words come back.
+const late = (then, now, text, more) => hearClip(now, text, { about: seen(then), index, customers, makeKey: () => "late", ...more });
+
+describe("words that come back late", () => {
+  const pencils = say(EMPTY, "das natraj 621 pencil").draft;
+  const heard = (text) => [{ key: "late", text }];
+  const edit = (draft, more) => ({ ...draft, rows: draft.rows.map((row, i) => (i === 0 ? { ...row, ...more } : row)) });
+
+  test("correct the line they were said about, not one added since", () => {
+    const now = say(pencils, "pachas natraj 621 pencil").draft;
+    expect(qtys(late(pencils, now, "nahi do sau").draft)).toEqual([200, 50]);
+    expect(late(pencils, now, "nahi do sau").changes).toMatchObject([{ type: "qty", n: 1, qty: 200 }]);
+    expect(late(pencils, now, "rate teen rupaye").draft.rows.map((row) => row.unit_price)).toEqual([3, 5]);
+    expect(qtys(late(pencils, now, "hata do").draft)).toEqual([50]);
+    expect(late(pencils, now, "hata do").changes).toMatchObject([{ type: "remove", n: 1 }]);
+  });
+
+  test("go to the heard list when that line was changed by hand, removed, or is being typed in", () => {
+    const typed = edit(pencils, { qty: 35 });
+    for (const text of ["nahi do sau", "rate teen rupaye", "hata do"]) {
+      expect(late(pencils, typed, text).draft).toEqual({ ...typed, heard: heard(text) });
+      expect(late(pencils, EMPTY, text).draft).toEqual({ ...EMPTY, heard: heard(text) });
+      expect(late(pencils, pencils, text, { typingKey: "k1" }).draft).toEqual({ ...pencils, heard: heard(text) });
+    }
+  });
+
+  test("answer the question that was on the screen, even when another one is by now", () => {
+    const one = say(EMPTY, "sau doms eraser").draft;
+    const two = say(one, "das doms eraser").draft;
+    expect(late(one, two, "pehla").draft.rows.map((row) => row.status)).toEqual(["sure", "ask"]);
+    // A quantity typed since doesn't matter.
+    expect(late(one, edit(two, { qty: 35 }), "pehla").draft.rows[0]).toMatchObject({ status: "sure", qty: 35 });
+  });
+
+  test("answer nothing when there was no question yet, or it is settled or searched by hand by now", () => {
+    const asked = say(EMPTY, "sau doms eraser").draft;
+    expect(late(EMPTY, asked, "pehla").draft).toEqual({ ...asked, heard: heard("pehla") });
+    const answered = say(asked, "doosra").draft;
+    expect(late(asked, answered, "pehla").draft).toEqual({ ...answered, heard: heard("pehla") });
+    expect(late(asked, asked, "pehla", { pickerKey: "k1" }).draft).toEqual({ ...asked, heard: heard("pehla") });
+  });
+
+  test("answer the customer that was asked about, not one said since", () => {
+    const gupta = say(EMPTY, "party Gupta").draft;
+    expect(late(gupta, gupta, "pehla").draft.customer_id).toBe(8);
+    const again = say(gupta, "party Gupta").draft;
+    expect(late(gupta, again, "pehla").draft).toEqual({ ...again, heard: heard("pehla") });
+  });
+});
+
+describe("a clip spoken before the one ahead of it came back", () => {
+  const [pencil, rubber, eraser] = ["a", "b", "c"].map((key) => ({ key }));
+  const left = (text, draft = say(EMPTY, "das natraj 621 pencil").draft) => {
+    const { draft: now, last } = late(draft, draft, text);
+    return last && now.rows.indexOf(last);
+  };
+
+  test("is about the line that one leaves last", () => {
+    expect(left("sau natraj 621 pencil")).toBe(1);
+    expect(left("sau natraj 621 pencil, do sau natraj 621 pencil")).toBe(2);
+    expect(left("nahi do sau")).toBe(0);
+    expect(left("party Verma Book Depot")).toBe(0);
+    expect(left("hata do", say(EMPTY, "das natraj 621 pencil", "sau natraj 621 pencil").draft)).toBe(0);
+  });
+
+  test("is about nothing sure when that one was not clear, or said nothing", () => {
+    expect(left("haan bolo bhaiya")).toBeNull();
+    expect(left("")).toBeNull();
+    expect(left("hata do")).toBeNull();
+  });
+
+  test("follows it only if both were about the same line", () => {
+    expect(lastFor(pencil, pencil, rubber)).toBe(rubber);
+    expect(lastFor(null, null, pencil)).toBe(pencil);
+    expect(lastFor(pencil, pencil, null)).toBeNull();
+    // An eraser was typed between the two, so it can't be told which line was meant.
+    expect(lastFor(eraser, pencil, rubber)).toBeNull();
+    // The one ahead did nothing to any line.
+    expect(lastFor(eraser, pencil, pencil)).toBe(eraser);
+  });
+});
+
 describe("undo", () => {
   test("takes back only that change, even with lines added since", () => {
     const changed = say(EMPTY, "sau natraj 621 pencil", "nahi, do sau");
@@ -94,6 +179,34 @@ describe("undo", () => {
     expect(undoSpoken(again, changes[0])).toBeNull();
     expect(undoSpoken({ ...draft, rows: [] }, changes[0])).toBeNull();
   });
+});
+
+describe("once the item or unit of a line has changed", () => {
+  const eraser = { item_id: 2, name: "DOMS RECIT ERASER", unit: "pc" };
+  const swap = (draft, more) => ({ ...draft, rows: [{ ...draft.rows[0], ...more }] });
+
+  test("undo doesn't bring back a rate or quantity that belonged to the other one", () => {
+    const rate = say(EMPTY, "sau natraj 621 pencil", "rate chaar rupaye");
+    expect(undoSpoken(rate.draft, rate.changes[0]).rows[0]).toMatchObject({ unit_price: 5, rate_from: "saved" });
+    expect(undoSpoken(swap(rate.draft, eraser), rate.changes[0])).toBeNull();
+    expect(undoSpoken(swap(rate.draft, { unit: "box" }), rate.changes[0])).toBeNull();
+    const qty = say(EMPTY, "sau natraj 621 pencil", "nahi do sau");
+    expect(undoSpoken(swap(qty.draft, eraser), qty.changes[0])).toBeNull();
+    const answer = say(EMPTY, "sau doms eraser", "pehla");
+    expect(undoSpoken(swap(answer.draft, { unit: "box" }), answer.changes[0])).toBeNull();
+  });
+
+  test("the message about it no longer stands", () => {
+    const { draft, changes } = say(EMPTY, "sau natraj 621 pencil", "rate chaar rupaye");
+    expect(stillStands(draft, changes[0])).toBe(true);
+    expect(stillStands(swap(draft, eraser), changes[0])).toBe(false);
+  });
+});
+
+test("the message about a customer stands until another one is chosen", () => {
+  const { draft, changes } = say(EMPTY, "party Verma Book Depot");
+  expect(stillStands(draft, changes[0])).toBe(true);
+  expect(stillStands({ ...draft, customer_id: 9 }, changes[0])).toBe(false);
 });
 
 describe("a spoken answer", () => {
@@ -125,7 +238,7 @@ describe("a spoken answer", () => {
 
   test("goes to the question the screen points to, not to one being searched by hand", () => {
     const { draft } = say(EMPTY, "sau doms eraser", "das doms eraser");
-    const answer = (where) => hearClip(draft, "pehla", { index, customers, makeKey: () => "x", ...where }).draft.rows.map((row) => row.status);
+    const answer = (where) => hearClip(draft, "pehla", { about: seen(draft, where), index, customers, makeKey: () => "x", ...where }).draft.rows.map((row) => row.status);
     expect(answer({})).toEqual(["ask", "sure"]);
     expect(answer({ guideKey: "k1" })).toEqual(["sure", "ask"]);
     expect(answer({ pickerKey: "k2" })).toEqual(["sure", "ask"]);
@@ -142,7 +255,7 @@ describe("a spoken customer", () => {
 
   test("with close names asks, and the present customer stays until one is picked", () => {
     const { draft, changes } = say({ ...EMPTY, customer_id: 7 }, "party Gupta");
-    expect(draft).toMatchObject({ customer_id: 7, heard_customer: { name: "Gupta", at: 0 } });
+    expect(draft).toMatchObject({ customer_id: 7, heard_customer: { name: "Gupta", after: [] } });
     expect(changes).toEqual([{ type: "ask_customer", name: "Gupta" }]);
 
     const asked = activeAsk(draft, { customers });
@@ -172,6 +285,14 @@ describe("a spoken customer", () => {
     expect(kind(say(EMPTY, "party Gupta", "sau doms eraser").draft)).toBe("line");
     expect(kind(say(EMPTY, "sau doms eraser", "party Gupta").draft, { guideKey: "" })).toBe("line");
     expect(kind(say(EMPTY, "sau natraj 621 pencil", "party Gupta").draft, { guideKey: "" })).toBe("customer");
+  });
+
+  test("is still older than a line added after it when lines before it are gone", () => {
+    const asked = say(EMPTY, "sau natraj 621 pencil", "party Gupta").draft;
+    expect(asked.heard_customer).toEqual({ name: "Gupta", after: ["k1"] });
+    const { draft } = late(EMPTY, { ...asked, rows: [] }, "das doms eraser");
+    expect(activeAsk(draft, { customers })).toMatchObject({ row: { key: "late" } });
+    expect(say(draft, "doosra").draft).toMatchObject({ customer_id: null, rows: [{ status: "sure" }] });
   });
 
   test("and a first line said in one breath do both", () => {

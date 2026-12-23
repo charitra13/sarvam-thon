@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { hearClip, undoSpoken } from "../lib/spoken-bill.js";
+import { hearClip, lastFor, undoSpoken } from "../lib/spoken-bill.js";
+import { readSpoken } from "../lib/spoken.js";
 import { formatMoney } from "./format.js";
 import { useVoice } from "./useVoice.js";
 import { toast } from "@/components/ui/toast.js";
@@ -32,8 +33,9 @@ const TOAST_TEXT = {
 };
 
 // Joins the microphone to the bill. `draftRef` is the bill as it is now, because several recordings can
-// come back before the next render. `where` is what a spoken answer needs to know about the screen.
-export function useSpokenBill({ draftRef, change, where, makeKey, disabled, onChanges, onUndone, onChangeCustomer, onListen, onEnd }) {
+// come back before the next render. `ask` is the question on the screen, and `where` the rest of what the
+// words need to know about it.
+export function useSpokenBill({ draftRef, change, ask, where, makeKey, disabled, onChanges, onUndone, onChangeCustomer, onListen, onEnd }) {
   const [nothingHeard, setNothingHeard] = useState(false);
   const [hidden, setHidden] = useState(false);
 
@@ -47,9 +49,15 @@ export function useSpokenBill({ draftRef, change, where, makeKey, disabled, onCh
     change(() => undone);
   }
 
-  function onHeard({ text, by }) {
-    setNothingHeard(by === "hold" && !text.trim());
-    const { draft, changes } = hearClip(draftRef.current, text, { ...where(), makeKey });
+  // The recordings after one that just moved the last line are about what it left.
+  function passOn({ about }, last, behind) {
+    for (const later of behind) later.about.last = lastFor(later.about.last, about.last, last);
+  }
+
+  function onHeard(clip, text, behind) {
+    setNothingHeard(clip.by === "hold" && !text.trim());
+    const { draft, changes, last } = hearClip(draftRef.current, text, { about: clip.about, ...where(), makeKey });
+    passOn(clip, last, behind);
     if (!changes.length) return;
     onChanges(changes);
     change(() => draft);
@@ -60,10 +68,18 @@ export function useSpokenBill({ draftRef, change, where, makeKey, disabled, onCh
     }
     // Words that were not clear don't count, so chatter in the shop can't keep the microphone on.
     if (changes.some(({ type }) => type !== "heard" && type !== "finish")) voice.noteChange();
-    if (changes.some(({ type }) => type === "finish")) voice.end();
   }
 
-  const voice = useVoice({ onHeard, disabled });
+  const voice = useVoice({
+    disabled,
+    getAbout: () => ({ ask, last: draftRef.current.rows.at(-1) ?? null }),
+    onHeard,
+    onSkipped: (clip, behind) => passOn(clip, null, behind),
+    // The microphone goes off as soon as someone says so. What was said before that can still be on its way.
+    onWords(text) {
+      if (readSpoken(text, where()).some(({ type }) => type === "finish")) voice.end();
+    },
+  });
   const { status, gesture, stopReason } = voice;
 
   useEffect(() => {

@@ -45,7 +45,8 @@ function release({ stream, detector, context }) {
   context?.close().catch(() => {});
 }
 
-function createVoice({ onHeard, isDisabled, onView }) {
+// `latest` is a ref to what useVoice was last given.
+function createVoice({ latest, onView }) {
   let state = OFF;
   let timer = null;
   let wasAllowed = false;
@@ -54,9 +55,30 @@ function createVoice({ onHeard, isDisabled, onView }) {
 
   const queue = createVoiceQueue({
     send: sendClip,
-    apply: ({ by }, text) => onHeard({ text, by }),
+    written: (text) => latest.current.onWords(text),
+    apply: (clip, text, behind) => latest.current.onHeard(clip, text, behind),
+    skipped: (clip, behind) => latest.current.onSkipped(clip, behind),
     changed: publish,
   });
+
+  // A recording counts from its first word, so leaving in the middle of a line is noticed, and it keeps
+  // what was on the screen then: that is what the words are about.
+  function begin(mine, by) {
+    if (mine.clip) return;
+    mine.clip = { by, about: latest.current.getAbout() };
+    mine.clip.id = queue.begin(mine.clip);
+  }
+
+  // Without audio it was only noise.
+  function finishClip(mine, by, audio) {
+    if (audio) begin(mine, by);
+    const { clip } = mine;
+    if (!clip) return;
+    mine.clip = null;
+    clip.audio = audio;
+    if (audio) queue.send(clip.id);
+    else queue.discard(clip.id);
+  }
 
   function publish() {
     const mic = micStatus(state);
@@ -78,6 +100,7 @@ function createVoice({ onHeard, isDisabled, onView }) {
     clearTimeout(timer);
     const due = nextTick(state);
     if (due !== null) timer = setTimeout(() => dispatch("tick"), due - Date.now());
+    if (state.phase === "holding") begin(session, "hold");
     if (command) commands[command]();
     if (changed) publish();
   }
@@ -85,7 +108,9 @@ function createVoice({ onHeard, isDisabled, onView }) {
   function close() {
     const mine = session;
     session = null;
-    if (mine) release(mine);
+    if (!mine) return;
+    finishClip(mine);
+    release(mine);
   }
 
   const commands = {
@@ -146,13 +171,20 @@ function createVoice({ onHeard, isDisabled, onView }) {
           redemptionMs: 900,
           submitUserSpeechOnPause: true,
           onFrameProcessed: () => session === mine && state.phase === "loading" && dispatch("listening"),
-          onSpeechStart: () => session === mine && dispatch("speech", { on: true }),
-          onVADMisfire: () => session === mine && dispatch("speech", { on: false }),
-          onSpeechEnd: (samples) => {
+          onSpeechStart() {
             if (session !== mine) return;
+            begin(mine, "tap");
+            dispatch("speech", { on: true });
+          },
+          onVADMisfire() {
+            if (session !== mine) return;
+            finishClip(mine);
             dispatch("speech", { on: false });
-            const audio = new Blob([utils.encodeWAV(samples, 1, 16000, 1, 16)], { type: "audio/wav" });
-            queue.add({ audio, by: "tap" });
+          },
+          onSpeechEnd(samples) {
+            if (session !== mine) return;
+            finishClip(mine, "tap", new Blob([utils.encodeWAV(samples, 1, 16000, 1, 16)], { type: "audio/wav" }));
+            dispatch("speech", { on: false });
           },
         });
         if (session !== mine) return release(mine);
@@ -183,7 +215,7 @@ function createVoice({ onHeard, isDisabled, onView }) {
         const audio = await mine.recorded;
         if (session !== mine) return;
         empty = !audio.size;
-        if (!empty) queue.add({ audio, by: "hold" });
+        finishClip(mine, "hold", empty ? null : audio);
       } else {
         await mine.detector.pause().catch(() => {});
         if (session !== mine) return;
@@ -195,7 +227,7 @@ function createVoice({ onHeard, isDisabled, onView }) {
     close,
   };
 
-  const press = () => !isDisabled() && dispatch("press");
+  const press = () => !latest.current.disabled && dispatch("press");
   const letGo = (more) => dispatch("release", more);
 
   return {
@@ -204,7 +236,7 @@ function createVoice({ onHeard, isDisabled, onView }) {
     stop: (reason) => dispatch("stop", { reason }),
     end: () => dispatch("end"),
     noteChange: () => dispatch("changed"),
-    retry: queue.retry,
+    retry: queue.send,
     discard: queue.discard,
     reset() {
       queue.clear();
@@ -230,19 +262,17 @@ function createVoice({ onHeard, isDisabled, onView }) {
   };
 }
 
-// Microphone, gestures and the queue of recordings. `onHeard({ text, by })` gets each one in spoken order.
-// Several can arrive before the next render, so it must read the bill from a ref, not from props or state.
-export function useVoice({ onHeard, disabled = false }) {
+// Microphone, gestures and the queue of recordings. Each clip is { by: "tap" or "hold", about }, where `about`
+// is what `getAbout()` gave when it began. `onHeard(clip, text, behind)` gets each one in spoken order,
+// `onSkipped(clip, behind)` one that was discarded, and `onWords(text)` any text as soon as it is known.
+// Several can arrive before the next render, so they must read the bill from a ref, not from props or state.
+export function useVoice(handlers) {
   const latest = useRef(null);
   const [view, setView] = useState({ status: "off", gesture: null, stopReason: null, settled: true, clips: [] });
-  const [voice] = useState(() => createVoice({
-    onHeard: (clip) => latest.current.onHeard(clip),
-    isDisabled: () => latest.current.disabled,
-    onView: setView,
-  }));
+  const [voice] = useState(() => createVoice({ latest, onView: setView }));
 
   useEffect(() => {
-    latest.current = { onHeard, disabled };
+    latest.current = handlers;
   });
 
   useEffect(() => {

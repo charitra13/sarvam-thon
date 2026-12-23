@@ -579,9 +579,15 @@ describe("speech that is not settled yet", () => {
   };
 
   test("words that did not become a line, and a customer still being asked about, survive a reload", () => {
-    const draft = { ...empty, heard: [{ key: "h1", text: "haan bolo" }], heard_customer: { name: "Gupta", at: 2 } };
+    const draft = { ...empty, heard: [{ key: "h1", text: "haan bolo" }], heard_customer: { name: "Gupta", after: ["r1", "r2"] } };
     expect(isDraftEmpty(draft)).toBe(false);
-    expect(reload(draft)).toMatchObject({ heard: [{ key: "h1", text: "haan bolo" }], heard_customer: { name: "Gupta", at: 2 } });
+    expect(reload(draft)).toMatchObject({ heard: [{ key: "h1", text: "haan bolo" }], heard_customer: { name: "Gupta", after: ["r1", "r2"] } });
+  });
+
+  test("an older draft kept a line count with the customer question, which becomes the lines themselves", () => {
+    const rows = ["r1", "r2", "r3"].map((key) => ({ key, heard: "Pen", name: "Pen", qty: 1, unit: "pc", unit_price: 5, rate_from: "said", item_id: null, status: "once", choices: [] }));
+    expect(reload({ ...empty, rows, heard_customer: { name: "Gupta", at: 2 } }).heard_customer).toEqual({ name: "Gupta", after: ["r1", "r2"] });
+    expect(reload({ ...empty, rows, heard_customer: { name: "Gupta", after: "x" } }).heard_customer).toEqual({ name: "Gupta", after: [] });
   });
 
   test("recordings that were not written yet leave a note, because the audio is gone", () => {
