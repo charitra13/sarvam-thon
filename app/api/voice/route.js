@@ -47,7 +47,8 @@ export async function POST(request) {
     return NextResponse.json({ text });
   } catch (error) {
     const { status, requestId } = error;
-    console.error(`Voice failed: ${REFUSED[status] ?? error.message}. Status ${status}, request ${requestId}.`);
+    // Not error.message: one about a bad header quotes the key.
+    console.error(`Voice failed: ${REFUSED[status] ?? error.cause?.code ?? error.name}. Status ${status ?? "none"}, request ${requestId ?? "none"}.`);
     if (REFUSED[status]) return refuse(503, UNAVAILABLE);
     if (signal.aborted) return refuse(504, "Writing that line took too long. Try again, or type it.");
     return refuse(502, "Could not write that line. Try again, or type it.");

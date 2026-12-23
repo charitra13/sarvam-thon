@@ -230,8 +230,9 @@ describe("POST /api/voice", () => {
     expect(logged()).toContain("500");
     expect(logged()).toContain("req-bad");
 
-    answerWith(new Error("getaddrinfo ENOTFOUND api.sarvam.ai"));
+    answerWith(new TypeError('Headers.append: "test-key" is an invalid header value.'));
     expect(await post("sau rubber")).toEqual(tryAgain);
+    expect(logged()).not.toContain("test-key");
   });
 
   test("gives up after 15 seconds in all", async () => {
