@@ -122,9 +122,9 @@ function createVoice({ onHeard, isDisabled, onView }) {
 
     async listen() {
       const mine = session;
-      mine.recorder?.stop();
-      mine.recorder = null;
       try {
+        mine.recorder?.stop();
+        mine.recorder = null;
         mine.context = new AudioContext();
         const { MicVAD, utils } = await import("@ricky0123/vad-web");
         mine.detector = await MicVAD.new({
