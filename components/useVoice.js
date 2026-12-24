@@ -315,6 +315,7 @@ export function useVoice(handlers) {
     };
 
     on(window, "keydown", (event) => {
+      if (event.key === "Meta") liftKey({ lost: true }); // a Mac doesn't say when a key is let go while this is down
       if (event.key !== "F2") return;
       event.preventDefault();
       if (event.repeat) return;
