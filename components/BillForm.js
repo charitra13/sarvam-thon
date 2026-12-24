@@ -542,7 +542,7 @@ export default function BillForm({
   function startBill(fresh) {
     voice.reset();
     closeToasts();
-    hideMicNotice();
+    hideMicNotice({ atOnce: true });
     change(() => fresh);
     setStage("add");
     setRestoredBanner(false);

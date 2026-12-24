@@ -28,6 +28,9 @@ const NO_WORDS = {
   tap: "Didn’t catch that. Say it again if a line is missing.",
 };
 
+// The next line only clears it once it has been on the screen this long. Two answers can come at once.
+const NOTE_MS = 2000;
+
 const TOAST_TEXT = {
   customer: ({ customer }) => `Customer: ${[customer.name, customerDetail(customer)].filter(Boolean).join(" · ")}`,
   answer: ({ n, name }) => `Line ${n}: ${name}`,
@@ -40,7 +43,7 @@ const TOAST_TEXT = {
 // come back before the next render. `askRef` is the question on the screen, and `where` the rest of what the
 // words need to know about it.
 export function useSpokenBill({ draft: shown, draftRef, change, askRef, where, makeKey, disabled, onChanges, onUndone, onChangeCustomer, onListen, onEnd }) {
-  const [noWords, setNoWords] = useState(null);
+  const [noWords, setNoWords] = useState(null); // { by, at } of the note on the screen
   const [hidden, setHidden] = useState(false);
   const offerRef = useRef(null); // the last message with a button
 
@@ -54,13 +57,18 @@ export function useSpokenBill({ draft: shown, draftRef, change, askRef, where, m
     change(() => undone);
   }
 
+  const clearNote = () => setNoWords((note) => (note && Date.now() - note.at < NOTE_MS ? note : null));
+
   function onHeard(clip, text, behind) {
     const { draft, changes } = hearClip(draftRef.current, clip, text, behind, { ...where(), makeKey });
     // Words that were not clear don't count, so chatter in the shop can't keep the microphone on.
     const didSomething = changes.some(({ type }) => type !== "heard" && type !== "finish");
     if (didSomething) voice.noteChange();
-    if (didSomething || !changes.length) setNoWords(changes.length ? null : clip.by);
-    if (!changes.length) return;
+    if (didSomething) clearNote();
+    if (!changes.length) {
+      setNoWords({ by: clip.by, at: Date.now() });
+      return;
+    }
     onChanges(changes);
     change(() => draft);
     for (const done of changes) {
@@ -92,7 +100,7 @@ export function useSpokenBill({ draft: shown, draftRef, change, askRef, where, m
 
   useEffect(() => {
     if (status !== "starting") return;
-    setNoWords(null);
+    clearNote();
     setHidden(false);
   }, [status]);
 
@@ -111,13 +119,14 @@ export function useSpokenBill({ draft: shown, draftRef, change, askRef, where, m
     return () => window.removeEventListener("offline", lost);
   }, []);
 
-  const notice = (!hidden && MIC_NOTICES[stopReason]) || NO_WORDS[noWords] || null;
+  const notice = (!hidden && MIC_NOTICES[stopReason]) || NO_WORDS[noWords?.by] || null;
   return {
     voice,
     micNotice: notice,
     micFailed: notice === MIC_NOTICES[stopReason] && stopReason !== "hold_again",
-    hideMicNotice() {
-      setNoWords(null);
+    hideMicNotice({ atOnce = false } = {}) {
+      if (atOnce) setNoWords(null);
+      else clearNote();
       setHidden(true);
     },
   };
