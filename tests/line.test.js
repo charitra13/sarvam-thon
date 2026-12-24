@@ -316,6 +316,12 @@ describe("parseLine", () => {
     for (const text of ["10 pen rate 2,50", "10 pen ₹2,50", "10 pen @2,50", "10 pen rs.2,50", "10 pen 2,50 rupaye", "10 pen 2,50rs", "10 pen rate 1,5"]) expect([text, read(text).qty, read(text).rate]).toEqual([text, 10, null]);
   });
 
+  test("so after a number word is sau, as the voice service writes it", () => {
+    for (const [text, qty] of [["दो सो रबर", 200], ["तीन सो पचास रबर", 350], ["do so rubber", 200], ["बारह सो रबर", 1200]]) expect([text, read(text).qty]).toEqual([text, qty]);
+    expect(read("10 natraj pencil छः सो इक्कीस").name).toBe("natraj pencil छः सौ इक्कीस");
+    for (const text of ["सो रबर", "so rubber"]) expect([text, read(text).qty]).toEqual([text, null]);
+  });
+
   test("a number never runs on past a comma or a full stop", () => {
     for (const text of ["Das, sau pencil", "दस, सौ पेंसिल", "do sau, pachaas pencil", "दो सौ। पचास पेंसिल", "दो सौ।पचास पेंसिल", "sau. do sau pencil", "das sau pencil", "दस सौ पेंसिल"]) expect([text, read(text).qty]).toEqual([text, null]);
     expect(read("rate do sau, pachaas pcs pencil")).toMatchObject({ qty: 50, unit: "pcs", rate: 200 });
