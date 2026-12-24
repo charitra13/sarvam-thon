@@ -1,8 +1,8 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { buildIndex, isHeardRate } from "../lib/catalog.js";
 import { matchCustomer } from "../lib/customer-match.js";
-import { parseLine } from "../lib/line.js";
-import { chooseItem, draftLine } from "../lib/match.js";
+import { parseLine, toAsciiDigits } from "../lib/line.js";
+import { chooseItem, draftLine, rememberedName } from "../lib/match.js";
 import { readSpoken } from "../lib/spoken.js";
 import rows from "./fixtures/catalog.json";
 
@@ -634,6 +634,19 @@ describe("rate, as the voice service hears it", () => {
     buildIndex([{ id: 1, name: "Rake Marker", unit: "pc", sell_price: 5 }]);
     expect(["rake", "रेक"].map(isHeardRate)).toEqual([false, false]);
   });
+});
+
+test("Hindi digits read as the ordinary ones do", () => {
+  const inHindi = (text) => text.replace(/\d/g, (digit) => String.fromCharCode(0x966 + Number(digit)));
+  const reading = (text) => {
+    const { heard, ...row } = draftLine(index, text);
+    const actions = read(text).map(({ text: words, ...action }) => ({ ...action, words: toAsciiDigits(words) })); // a Heard entry keeps them as said
+    return [actions, row, rememberedName(index, { heard: text, item_id: 1896 }), chooseItem({ heard, ...row }, { id: 1, name: "Natraj Pencil 621", unit: "pc", sell_price: 2.76 }).unit_price];
+  };
+  for (const text of [
+    "10 पेन 25 मार्कर", "10 पेन 25 मार्कर रेट 3", "10 pen 20pcs marker", "10 pen 20marker rate 3", "10 natraj 621 pencil muft", "10 natraj pencil 621HB", "10 register 2 stick", "10 100 gm fevicol", "10 2 inch tape", "sau A4 rim", "10 doms pencil, 5 pcs rubber",
+    "10 pcs natraj 621 pencil rs 2 50p", "10 natraj 621 pencil 2.50", "10 natraj 621 pencil 30/pkt", "party Verma Book Depot 10 natraj 621 pencil", "party 14 Book Depot", "nahi, 200", "rate 2.50", "10 kainchi 5 rs 10 pcs pen",
+  ]) expect([text, reading(inHindi(text))]).toEqual([text, reading(text)]);
 });
 
 test("a clip longer than a bill can hold is only heard", () => {
