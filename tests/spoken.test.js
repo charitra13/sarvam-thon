@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { buildIndex } from "../lib/catalog.js";
 import { parseLine } from "../lib/line.js";
+import { draftLine } from "../lib/match.js";
 import { readSpoken } from "../lib/spoken.js";
 import rows from "./fixtures/catalog.json";
 
@@ -188,6 +189,65 @@ describe("two lines in one breath", () => {
       { type: "customer", name: "वर्मा बुक डिपो", text: "पार्टी वर्मा बुक डिपो" },
       { type: "line", text: "सौ रबर डोम्स" },
     ]);
+  });
+});
+
+// What each action would put on the bill: the customer's name, or the item, quantity, rate and status of a row.
+const rowsOf = (text, context) => read(text, context).map((action) => {
+  if (action.type !== "line") return action.type === "customer" ? ["customer", action.name] : [action.type];
+  const { qty, name, unit_price, status } = draftLine(index, action.text);
+  return [status, qty, name, unit_price];
+});
+
+describe("a pause between two parts wins over reading the clip as one", () => {
+  const recit = ["sure", 10, "Doms Recit 5 Eraser", 6.12];
+  const pencil = ["sure", null, "Natraj Pencil 621", 2.76];
+  test.each([
+    // "पाँच" is not the 5 of "Doms Recit 5 Eraser", and its rate is not the first line's.
+    ["दस डोम्स रेसिट। पाँच पीस रबर रेट तीन रुपये।", [recit, ["ask", 5, "रबर", 3]]],
+    ["दस डोम्स रेसिट, पाँच रबर रेट तीन रुपये", [recit, ["ask", 5, "रबर", 3]]],
+    ["दस डोम्स रेसिट।पाँच पीस रबर", [recit, ["ask", 5, "रबर", null]]],
+    ["सौ doms fusion pencil. नटराज पेंसिल छः सौ इक्कीस", [["sure", 100, "DOMS FUSION PENCIL 12%", 4.09], pencil]],
+    ["नटराज पेंसिल छः सौ इक्कीस, सौ doms fusion pencil", [pencil, ["sure", 100, "DOMS FUSION PENCIL 12%", 4.09]]],
+    ["sau rubber Doms paanch wala. bill poora", [["ask", 100, "rubber Doms 5/-", null], ["finish"]]],
+    ["सौ रबर, बिल पूरा हो गया।", [["ask", 100, "रबर", null], ["finish"]]],
+    ["sau rubber. party Verma Book Depot", [["ask", 100, "rubber", null], ["customer", "Verma Book Depot"]]],
+    ["party Verma Book Depot. bill poora", [["customer", "Verma Book Depot"], ["finish"]]],
+    ["hata do, sau rubber", [["remove"], ["ask", 100, "rubber", null]]],
+    // A strong match is a line, also without a quantity.
+    ["पार्टी वर्मा बुक डिपो, नटराज पेंसिल छः सौ इक्कीस", [["customer", "वर्मा बुक डिपो"], pencil]],
+    ["party Verma Book Depot, rubber Doms rate teen rupaye", [["customer", "Verma Book Depot"], ["ask", null, "rubber Doms", 3]]],
+    ["party Verma Book Depot, do sau, paanch wala, rubber", [["customer", "Verma Book Depot"], ["ask", 200, "rubber 5/-", null]]],
+    // Surnames and other names that are also numbers.
+    ["party Mohan Das, sau natraj pencil chhe sau ikkis", [["customer", "Mohan Das"], ["sure", 100, "Natraj Pencil 621", 2.76]]],
+    ["party Hira Lakh, do sau natraj pencil 621", [["customer", "Hira Lakh"], ["sure", 200, "Natraj Pencil 621", 2.76]]],
+    ["party Ram Sau. das natraj pencil 621", [["customer", "Ram Sau"], ["sure", 10, "Natraj Pencil 621", 2.76]]],
+    ["party Mohan Das, natraj pencil 621", [["customer", "Mohan Das"], pencil]],
+    ["party Mohan Das Stationers sau natraj pencil 621", [["customer", "Mohan Das Stationers"], ["sure", 100, "Natraj Pencil 621", 2.76]]],
+  ])("%s", (text, expected) => {
+    expect(rowsOf(text)).toEqual(expected);
+  });
+
+  test("a clip that could be cut in two places, or not at all, is only heard", () => {
+    for (const text of [
+      "party Mohan Das sau natraj pencil 621", "party Verma sau rubber Doms", "party Ram Lakh do rubber", "party Verma Nau Chandi", "पार्टी मोहन दस रबर",
+      // One item with a pause in its name, or two lines.
+      "10 doms, fusion pencil", "दस डोम्स रेसिट। रबर रेट तीन रुपये", "दस डोम्स रेसिट, पाँच पीस", "दस डोम्स रेसिट, पाँच",
+    ]) expect(read(text)).toEqual([{ type: "unsure", text }]);
+  });
+
+  test("a correction after something else in the clip can't tell which line it is about", () => {
+    for (const [text, rest] of [["sau rubber, hata do", "hata do"], ["hata do, hata do", "hata do"], ["sau rubber. pehla", "pehla"], ["party Verma Book Depot, rate teen rupaye", "rate teen rupaye"]]) {
+      const actions = read(text);
+      expect([text, actions.length, actions[1]]).toEqual([text, 2, { type: "unsure", text: rest }]);
+    }
+  });
+
+  test("a name with a comma of its own stays whole", () => {
+    for (const [text, id] of [["10 DRAWING BOOK (WHITE), 16 Pages 503", 1799], ["10 KAVYA ALEKHAN KALA 11, 12", 344], ["10 ROYAL E/B SINGLE LINE, 116 Pages 204", 1982], ["10 PRACTICAL PHYSICS, 144 Pages 622", 1969]]) {
+      expect(read(text)).toEqual([{ type: "line", text }]);
+      expect(draftLine(index, text)).toMatchObject({ item_id: id, qty: 10 });
+    }
   });
 });
 
