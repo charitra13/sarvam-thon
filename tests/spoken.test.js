@@ -286,7 +286,7 @@ describe("two things in one clip without a pause mark", () => {
       "das natraj pencil rate teen rupaye doms rubber", "das natraj pencil ₹3 doms rubber", "sau rubber Doms paanch wala natraj pencil", // a rate or price between two names
       "das natraj pencil doms rubber", "sau rubber natraj pencil", "sau rubber aur pencil", "natraj pencil 621 doms fusion pencil", // two items
       "bees packet Half Cashbook No Premier white board", "do darjan Cashbook Premier white board", "paanch pcs Camlin Premium Sketch Iberry Sheet 5 rupaye", // the same, sharing words
-      "Four Flap File 100 pcs paanch pcs doms rubber", "sau Hard Bond Register No 2 Pkt Notebook 15+", "do sau Flair Play 0.7mm Hexa Ballpen 20 pcs box rate 3", // numbers of the names
+      "Four Flap File 100 pcs paanch pcs doms rubber", "sau Hard Bond Register No 2 Pkt Notebook 15+", "sau Gagan Register No - 10 Pkt Notebook 18+", "do sau Flair Play 0.7mm Hexa Ballpen 20 pcs box rate 3", // numbers of the names
       "paanch natraj pencil rate zero 20409 Single Rules B5-300", "premier synthetic glue 100ml tape teen sau wala", "tape teen sau wala aman colour strokes 100 pcs", // a rate or price in between
       "sau Kool Fusion nau sau do darjan doms rubber", "dhai sau B B Sasya Easy Notes English 80/- rate 3", // 902 dozen, or 900 and 2
       "dhai sau Khavru Copy No Notebook No 400 pg", "sau doms coloured chalk rate 3। (210 No) 10x14 @2.50", "do sau 72 duster johny (210 No) 10x14 @2.50",
@@ -314,6 +314,8 @@ describe("two things in one clip without a pause mark", () => {
 
   test("one item with a number, or a word nobody knows, stays one line", () => {
     for (const text of [
+      // The voice service heard "rate" as these.
+      "तीन दर्जन क्लासमेट कॉपी रेप चालीस रुपये", "Teen darjan classmate copy rep chaalis rupaye", "3 दर्जन classmate copy rep ₹40", "पाँच पीस रबर रेब तीन रुपये",
       "das natraj 621 pencil", "दस नटराज छः सौ इक्कीस पेंसिल", "10 doms pencil 12 shades", "sau paper weight No. 150 bada", "das doms eraser purple", "pachaas Cello pen", "50 classmate notebook",
       "10 kangaro white glue", "10 Premier 3 yard tape bada", "das natraj pencil do rupaye pachaas", "das natraj pencil rate 2,50", "10 chirag slate pencil blue", "दस कैमलिन स्केच पेन", "das Paras EVR Ballpen pachaas pcs jar", "10 natraj rate 3 pencil", "sau rubber paanch wala Doms", "दस Subodh All in One छह", "das rubber eraser doms",
     ]) expect(read(text)).toEqual([{ type: "line", text }]);
