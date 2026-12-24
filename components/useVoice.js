@@ -8,6 +8,8 @@ const SEND_TIMEOUT_MS = 30_000;
 // When someone taps or lets go, their last word is still on its way through the microphone.
 const TAIL_MS = 200;
 const ASK_MS = 1000;
+// The detector gives about ten frames a second, in silence too.
+const NO_FRAMES_S = 8;
 const CAPTURE = { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
 const OPEN_FAILED = { NotAllowedError: "denied", NotFoundError: "no_mic" };
 
@@ -42,7 +44,8 @@ async function isAllowed() {
   }
 }
 
-function release({ stream, detector, context }) {
+function release({ stream, detector, context, watch }) {
+  clearInterval(watch);
   stream?.getTracks().forEach((track) => track.stop());
   detector?.destroy().catch(() => {});
   context?.close().catch(() => {});
@@ -179,7 +182,13 @@ function createVoice({ latest, onView }) {
           minSpeechMs: 250,
           redemptionMs: 900,
           submitUserSpeechOnPause: true,
-          onFrameProcessed: () => session === mine && state.phase === "loading" && dispatch("listening"),
+          onFrameProcessed() {
+            mine.without = 0;
+            if (session !== mine || state.phase !== "loading") return;
+            dispatch("listening");
+            // Counted, not timed: a page that froze for a while still has its frames to come.
+            mine.watch = setInterval(() => (mine.without += 1) > NO_FRAMES_S && fail(mine, "mic_lost"), 1000);
+          },
           onSpeechStart() {
             if (session !== mine) return;
             begin(mine, "tap");
