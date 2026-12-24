@@ -318,6 +318,12 @@ describe("parseLine", () => {
     expect(read("barah sau pencil").qty).toBe(1200);
   });
 
+  test("a printed price that can't be one stays in the name", () => {
+    for (const [text, name] of [["10 pen 0/-", "pen 0/-"], ["10 pen 2.555/-", "pen 2.555/-"], ["10 pen zero wala", "pen zero wala"]]) {
+      expect([text, read(text)]).toEqual([text, { qty: 10, unit: null, name, printed_price: null, rate: null }]);
+    }
+  });
+
   test("a quantity may still come right after the rate", () => {
     for (const text of ["pen rate 5 100 pcs", "rate 5 100 pcs pen", "pen 5 rupaye 100 pcs"]) expect(read(text)).toEqual({ qty: 100, unit: "pcs", name: "pen", printed_price: null, rate: 5 });
     expect(read("pen rate 5 do darjan")).toMatchObject({ qty: 24, rate: 5 });
