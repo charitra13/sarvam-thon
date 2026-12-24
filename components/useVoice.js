@@ -7,8 +7,11 @@ import { OFF, PAD_MS, micGesture, micStatus, nextTick, step } from "../lib/voice
 const SEND_TIMEOUT_MS = 30_000;
 // When someone taps or lets go, their last word is still on its way through the microphone.
 const TAIL_MS = 200;
+const ASK_MS = 1000;
 const CAPTURE = { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
 const OPEN_FAILED = { NotAllowedError: "denied", NotFoundError: "no_mic" };
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Holding a finger down must not scroll, select text or open the phone's menu.
 const MIC_STYLE = { touchAction: "none", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" };
@@ -121,7 +124,8 @@ function createVoice({ latest, onView }) {
       try {
         const allowed = wasAllowed || isAllowed();
         mine.stream = await navigator.mediaDevices.getUserMedia(CAPTURE);
-        const asked = !(await allowed);
+        // The microphone is on by now, and a browser may never say whether it had to ask.
+        const asked = !(await Promise.race([allowed, wait(ASK_MS)]));
         wasAllowed = true;
         if (session !== mine) return release(mine);
         mine.stream.getAudioTracks()[0].addEventListener("ended", () => fail(mine, "mic_lost"));
@@ -214,7 +218,7 @@ function createVoice({ latest, onView }) {
     async finish() {
       const mine = session;
       let empty = false;
-      if (state.reason === "ended" || state.reason === "held") await new Promise((resolve) => setTimeout(resolve, TAIL_MS));
+      if (state.reason === "ended" || state.reason === "held") await wait(TAIL_MS);
       if (session !== mine) return;
       if (mine.recorder) {
         if (mine.recorder.state !== "inactive") mine.recorder.stop();

@@ -244,6 +244,37 @@ describe("time limits", () => {
     expect(play(...started, ["listening", 60100], ["tick", 68000]).state.phase).toBe("listening");
   });
 
+  test("a microphone that never opens is given up after a minute, and a recorder that never starts after 8 seconds", () => {
+    expect(play(["press", 0], ["release", 100], ["tick", 59999]).state.phase).toBe("opening");
+    expect(play(["press", 0], ["release", 100], ["tick", 60000])).toEqual({ state: { phase: "off", reason: "mic_failed" }, commands: ["open", "close"] });
+    // A second press while it opens doesn't start the minute again.
+    expect(play(["press", 0], ["release", 400], ["press", 50000], ["tick", 60000]).state.phase).toBe("off");
+    const held = [["press", 0], ["opened", 1000], ["tick", 1000]];
+    expect(play(...held, ["tick", 8999]).state.phase).toBe("holding");
+    expect(play(...held, ["tick", 9000], ["release", 9100])).toEqual({ state: { phase: "off", reason: "mic_failed" }, commands: ["open", "record", "close"] });
+  });
+
+  test("whatever happens, the microphone goes off by itself: every state has a next moment, and they lead to off", () => {
+    const EVENTS = [["press"], ["release"], ["release", { lost: true }], ["opened"], ["opened", { asked: true }], ["recording"], ["started"], ["listening"], ["speech", { on: true }], ["speech", { on: false }], ["changed"], ["end"], ["stop", { reason: "hidden" }], ["tick"]];
+    const seen = new Set();
+    // The microphone can be on whenever the state isn't off. Follows only the clock from there.
+    const leadsToOff = (state, at) => {
+      for (let ticks = 0; ticks < 20 && state.phase !== "off"; ticks++) {
+        at = Math.max(at, nextTick(state) ?? Infinity);
+        if (at === Infinity) return `no deadline while ${state.phase}`;
+        [state] = step(state, { type: "tick", at });
+      }
+      return state.phase;
+    };
+    const explore = (state, at, depth) => {
+      seen.add(state.phase);
+      expect(leadsToOff(state, at)).toBe("off");
+      if (depth) for (const [type, more] of EVENTS) for (const wait of [50, 400]) explore(step(state, { type, at: at + wait, ...more })[0], at + wait, depth - 1);
+    };
+    explore(OFF, 0, 4);
+    expect([...seen].sort()).toEqual(["holding", "listening", "loading", "off", "opening", "pressed", "stopping"]);
+  });
+
   test("a recording that never ends is given up after 5 seconds, with the reason it was ended for", () => {
     const ending = [...HOLD_ON, ["release", 2000]];
     expect(play(...ending, ["tick", 6999]).state.phase).toBe("stopping");
@@ -254,6 +285,7 @@ describe("time limits", () => {
 
   test("the next moment to look at the clock is the nearest limit", () => {
     expect(nextTick(OFF)).toBeNull();
+    expect(nextTick(play(["press", 50]).state)).toBe(60050);
     expect(nextTick(play(["press", 50], ["opened", 100]).state)).toBe(350);
     expect(nextTick(play(...HOLD_ON).state)).toBe(28120);
     expect(nextTick(play(...TAP_ON).state)).toBe(180900);
