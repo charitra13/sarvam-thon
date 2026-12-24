@@ -112,10 +112,10 @@ test("ek after a price counts the next thing, just as 1 does", () => {
   index.entries.forEach(({ item, toks }, i) => {
     const product = toks.findLast((t) => isProduct(index, t));
     const others = toks.filter((t) => t !== product && !t.num && !unitOf(t.word)).slice(0, 2).map((t) => t.word);
-    if (!product || !others.length || i % 24) return;
+    if (!product || !others.length || i % 20) return;
     // An item has every word that is said, so nothing but the count shows that these are two.
-    const line = (one) => `10 ${product.word} ${AMOUNTS[(i / 24) % 4]} ${one} ${["", "packet ", "piece "][(i / 24) % 3]}${others.join(" ")}`;
-    const [ek, one] = [line(i % 48 ? "ek" : "एक"), line("1")].map(reading);
+    const line = (one) => `10 ${product.word} ${AMOUNTS[(i / 20) % 4]} ${one} ${["", "packet ", "piece "][(i / 20) % 3]}${others.join(" ")}`;
+    const [ek, one] = [line(i % 40 ? "ek" : "एक"), line("1")].map(reading);
     said += 1;
     if (ek !== one) wrong.push([line("ek"), ek, one]);
     if (ek.startsWith("sure")) wrong.push([line("ek"), "sure", item.name]);
