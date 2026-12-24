@@ -367,6 +367,24 @@ describe("matchLine", () => {
     }
   });
 
+  test("a code is remembered only with its letters", () => {
+    const id = (name) => items.find((item) => item.name === name).id;
+    for (const [heard, name, isKept] of [
+      ["10 doms x1 pencil", "Doms Y1+ Pencil", false], ["10 doms y1 pencil 32 wala", "Doms X1 Pencil (32)", false], ["10 doms x 1 pencil", "Doms Y1+ Pencil", false], ["10 doms x-1 pencil", "Doms Y1+ Pencil", false], ["10 डोम्स एक्स1 पेंसिल", "Doms Y1+ Pencil", false],
+      ["10 luxor a5 notebook", "LUXOR 20408 B5 160SINGLE NOTEBOOK", false], ["10 luxor b5 notebook", "LUXOR 20408 B5 160SINGLE NOTEBOOK", true], ["10 luxor बी5 notebook", "LUXOR 20408 B5 160SINGLE NOTEBOOK", true], ["10 doms x1 pencil lal", "Doms X1 Pencil (32)", true],
+    ]) expect([heard, name, rememberedName(index, { heard, item_id: id(name) }) !== null]).toEqual([heard, name, isKept]);
+    // A stored one asks.
+    for (const [heard, name] of [["doms x1 pencil", "Doms Y1+ Pencil"], ["luxor a5 notebook", "LUXOR 20408 B5 160SINGLE NOTEBOOK"]]) {
+      expect([heard, draftLine(buildIndex(items, [{ alias: aliasKey(heard), item_id: id(name) }]), `10 ${heard}`).status]).toEqual([heard, "ask"]);
+    }
+    // However the list writes it, and in whichever order.
+    const shelf = buildIndex(["Natraj Pencil 621HB", "Natraj Marker HB 621", "Century A-4 Rim", "Copier Paper A4", "Camlin Canvas 12X18", "Glue Bottle 50GM"].map((name, i) => ({ id: i + 1, name, unit: "pc", sell_price: 10 + i })));
+    for (const [heard, item_id, isKept] of [
+      ["10 natraj pencil 621HB zed", 1, true], ["10 natraj marker 621HB zed", 2, true], ["10 natraj marker 621 hb zed", 2, true], ["10 zed natraj marker hb 621", 2, true], ["10 natraj marker 621xb zed", 2, false], ["10 natraj pencil 621h zed", 1, false],
+      ["10 century a4 rim zed", 3, true], ["10 century A-4 rim zed", 3, true], ["10 century b4 rim zed", 3, false], ["दस copier paper ए4 zed", 4, true], ["दस copier paper बी4 zed", 4, false], ["10 camlin canvas 18x12 zed", 5, true], ["10 camlin canvas 12x18 zed", 5, true], ["10 zed glue bottle 50 gram", 6, true], ["10 glue bottle 50g zed", 6, true],
+    ]) expect([heard, rememberedName(shelf, { heard, item_id }) !== null]).toEqual([heard, isKept]);
+  });
+
   test("a remembered pick waits when the quantity is another item's number", () => {
     const [big, small] = [2817, 2816]; // Fevicol SH 250gm and 125gm
     const learned = (item_id) => buildIndex(items, [{ alias: rememberedName(index, { heard: "10 Fevicol SH", item_id }), item_id }]);

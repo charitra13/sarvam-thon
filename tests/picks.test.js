@@ -90,6 +90,28 @@ test("never with one word swapped for another the catalogue knows", () => {
   expect(wrong).toEqual([]);
 }, 60000);
 
+test("never with another letter in a code", () => {
+  const wrong = [];
+  let said = 0;
+  const HINDI = { a: "ए", b: "बी", c: "सी", x: "एक्स", y: "वाई" };
+  for (const item of items) {
+    for (const { 0: code, index: at } of item.name.matchAll(/(?<![\p{L}\d])(?:[a-z]{1,3}-?\d+|\d+[a-z])(?![\p{L}\d])/giu)) {
+      const letters = code.match(/[a-z]+/i)[0];
+      if (/^(?:no|rs|mrp|pg|m|g|x)$/i.test(letters)) continue; // "No5", a price, a size
+      const other = ["a", "b", "c", "x", "y"].find((letter) => !item.name.toLowerCase().includes(letter + code.match(/\d+/)[0]) && !item.name.toLowerCase().includes(code.match(/\d+/)[0] + letter) && letter !== letters.toLowerCase());
+      if (!other) continue;
+      const number = code.match(/\d+/)[0];
+      for (const wrongCode of [code.replace(letters, other), `${other} ${number}`, `${HINDI[other]}${number}`]) {
+        const heard = `10 ${item.name.slice(0, at)}${wrongCode}${item.name.slice(at + code.length)}`;
+        said += 1;
+        if (kept(heard, item)) wrong.push([heard, item.name]);
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+  expect(said).toBeGreaterThan(900);
+}, 60000);
+
 test("a number of the item's own name is never its quantity, and a quantity before the whole name is", () => {
   const wrong = [];
   let said = 0;
