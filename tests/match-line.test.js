@@ -627,6 +627,29 @@ describe("draftLine and chooseItem", () => {
     expect(chooseItem(draftLine(index, "दस नटराज 621 पेंसिल ₹पाँच वाली"), items.find((item) => item.id === 1896)).unit_price).toBe(2.76);
   });
 
+  test("once the item is known, its rate is an amount with nothing else beside it", () => {
+    const pencil = items.find(({ id }) => id === 1896);
+    const picked = (heard, item = pencil) => { const row = draftLine(index, heard); return (row.item_id ? row : chooseItem(row, item)).unit_price; };
+    for (const end of ["poore 30 rupaye", "overall 30 rupaye", "in all 30 rupaye", "30 rupaye mein", "5 rupaye kam", "3 rupaye chhoot", "advance 30 rupaye", "30 rupaye dibbi", "30 rupaye lot", "sau ka 250 rupaye", "2.50", "chaar aane", "10 percent discount", "30 rupaye ka bill"]) {
+      expect([end, picked(`10 natraj 621 pencil ${end}`)]).toEqual([end, null]);
+    }
+    for (const end of ["rate 3", "3 rupaye", "@3", "lal 3 rupaye", "badi wali rate 3", "3 rupaye bhaiya", "3 rupaye ke hisaab se", "rate 3 likh do"]) expect([end, picked(`10 natraj 621 pencil ${end}`)]).toEqual([end, 3]);
+    // Before the pick a "pack" may be what the price is for. In this item's name it is its own.
+    const tin = items.find(({ name }) => name === "DOMS HSC 12 TIN PACK");
+    expect(picked("10 DOMS HSC 12 TIN PACK 40 rupaye", tin)).toBe(40);
+    expect(picked("10 fevicol 250 gram 60 rupaye", items.find(({ id }) => id === 2817))).toBe(60);
+    expect(picked("10 fevicol 250 gram 60 rupaye", items.find(({ id }) => id === 2816))).toBeNull();
+  });
+
+  test("a rate the person typed is never taken away by the words", () => {
+    const [pencil, picture] = [1896, 1897].map((id) => items.find((item) => item.id === id));
+    const row = draftLine(index, "10 natraj pencil poore 30 rupaye");
+    expect(chooseItem({ ...row, unit_price: 3 }, pencil)).toMatchObject({ unit_price: 3, rate_from: "said" });
+    const typed = { ...chooseItem(row, pencil), unit_price: 30, rate_from: "said" };
+    expect(chooseItem(typed, pencil)).toMatchObject({ unit_price: 30, rate_from: "said" }); // the page opened again
+    expect(chooseItem({ ...typed, unit_price: 4 }, picture)).toMatchObject({ unit_price: 4, rate_from: "said" });
+  });
+
   test("a unit the person changed survives picking another item", () => {
     const row = editRowUnit(draftLine(index, "10 pcs natraj 621 pencil"), "box");
     const picked = chooseItem(row, items.find((item) => item.id === 1439));

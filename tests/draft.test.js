@@ -200,7 +200,7 @@ describe("row helpers", () => {
     expect(editRowUnit(sureRow, " box ").unit).toBe("box");
     expect(editRowUnit(sureRow, "  ").unit).toBeNull();
 
-    const clearedRate = editRowRate(sureRow, "");
+    const clearedRate = editRowRate({ ...sureRow, heard: "sau natraj pencil" }, "");
     expect(pickRowItem(clearedRate, jar)).toMatchObject({
       key: "k2",
       qty: 100,
@@ -208,6 +208,8 @@ describe("row helpers", () => {
       unit_price: 150,
       rate_from: "saved",
     });
+    // The 621 that was said is not in this item's name, and may have been part of a price.
+    expect(pickRowItem(sureRow, jar)).toMatchObject({ item_id: 1438, unit_price: null, rate_from: null });
 
     const zeroRate = editRowRate(askRow, "0");
     expect(pickRowItem(zeroRate, jar)).toMatchObject({
@@ -594,7 +596,8 @@ describe("a rate or unit left empty on purpose", () => {
     const emptied = editRowRate({ ...base, item_id: null, status: "ask", unit_price: null, rate_from: null }, "2.555");
     expect(pickRowItem(emptied, other)).toMatchObject({ item_id: 6, unit_price: null, rate_from: null });
     expect(reload(pickRowItem(emptied, other))).toMatchObject({ item_id: 6, unit_price: null });
-    expect(pickRowItem(editRowRate(base, ""), other)).toMatchObject({ unit_price: 6.12, rate_from: "saved" });
+    expect(pickRowItem(editRowRate({ ...base, heard: "10 natraj" }, ""), other)).toMatchObject({ unit_price: 6.12, rate_from: "saved" });
+    expect(pickRowItem(editRowRate(base, ""), other)).toMatchObject({ unit_price: null });
     const given = editRowRate(pickRowItem(emptied, other), "3");
     expect(reload(given)).toMatchObject({ unit_price: 3, rate_from: "said" });
     expect(pickRowItem(editRowRate(base, "3"), other)).toMatchObject({ unit_price: 3 });

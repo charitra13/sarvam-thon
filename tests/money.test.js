@@ -2,6 +2,8 @@
 import { expect, test } from "bun:test";
 import { buildIndex } from "../lib/catalog.js";
 import { addLineRow, pickRowItem, restoreDraft, serializeDraft } from "../lib/draft.js";
+import { parseLine } from "../lib/line.js";
+import rows from "./fixtures/catalog.json";
 
 const pencil = { id: 1, name: "Natraj Pencil 621", unit: "pc", sell_price: 2.76 };
 const index = buildIndex([pencil, { id: 2, name: "Natraj Picture Pencil", unit: "pc", sell_price: 1.77 }]);
@@ -85,4 +87,63 @@ test("the price of another unit, or of the whole line, is never the rate", () =>
   }
   expect(wrong).toEqual([]);
   expect(all).toBeGreaterThan(2500);
+}, 60000);
+
+// Once a line has its item, an amount is the rate only when everything beside it is accounted for. None of these words is listed
+// in the code: they are not in the item's name, and that is all it knows.
+const items = rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name: name.replace(/\s+/g, " ").trim(), category, unit, sell_price }));
+const OTHER = "poore pure overall mein kam zyada chhoot discount advance udhaar baaki jama paid due extra bhada kiraya dibbi dibiya thaila bori lot ganda bill hisab kharcha majdoori पूरे में कम छूट उधार बाकी एडवांस डिब्बी थैला".split(" ");
+const LEFT = ["2.50", "chaar aane", "चार आने", "10 percent discount", "7 percent", "sau ka 250 rupaye", "rate 3 aur 7 percent", "7 free", "@3 7 percent"];
+// The row as it is while its item is asked about, and the rate after the pick.
+const rateAfterPick = (heard, item) => {
+  const { qty, unit, rate, name } = parseLine(heard);
+  return pickRowItem({ key: "k", heard, qty, unit, item_id: null, name, unit_price: rate, rate_from: rate === null ? null : "said", status: "ask", choices: [] }, item).unit_price;
+};
+const wordsOf = (name) => new Set(name.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u));
+
+test("an amount beside a word that is not the item's is never the rate, and no saved one takes its place", () => {
+  const wrong = [];
+  let all = 0;
+  items.forEach((item, i) => {
+    const words = wordsOf(item.name);
+    for (const k of [0, 1]) {
+      const other = OTHER[(i * 3 + k * 11) % OTHER.length];
+      if (words.has(other)) continue;
+      const heard = `10 ${item.name} ${[`30 rupaye ${other}`, `${other} 30 rupaye`, `${other} rate 30`, `30 rupaye ka ${other}`][(i + k) % 4]}`;
+      all += 1;
+      if (rateAfterPick(heard, item) !== null) wrong.push([heard, rateAfterPick(heard, item)]);
+    }
+  });
+  expect(wrong).toEqual([]);
+  expect(all).toBeGreaterThan(7500);
+}, 60000);
+
+test("a number that nothing accounts for leaves the rate empty", () => {
+  const wrong = [];
+  let all = 0;
+  items.forEach((item, i) => {
+    if (/(?<!\d)0*(?:2\.50?|4|7|10|100)(?!\d)|four|seven|ten|@/i.test(item.name)) return;
+    for (const k of [0, 1]) {
+      const heard = `12 ${item.name} ${LEFT[(i + k * 4) % LEFT.length]}`;
+      all += 1;
+      if (rateAfterPick(heard, item) !== null) wrong.push([heard, rateAfterPick(heard, item)]);
+    }
+  });
+  expect(wrong).toEqual([]);
+  expect(all).toBeGreaterThan(6000);
+}, 60000);
+
+test("a rate said clearly stays, for nearly every item", () => {
+  const wrong = [];
+  let [all, exact] = [0, 0];
+  items.forEach((item, i) => {
+    for (const said of [`10 ${item.name} ${i % 2 ? "rate 40" : "40 rupaye"}`, `10 ${item.name.split(" ").slice(0, 3).join(" ")} ${["", "lal", "badi wali", "नीला"][i % 4]} rate 40`]) {
+      const rate = rateAfterPick(said, item);
+      all += 1;
+      if (rate === 40) exact += 1;
+      else if (rate !== null) wrong.push([said, rate]);
+    }
+  });
+  expect(wrong).toEqual([]);
+  expect(exact / all).toBeGreaterThan(0.97);
 }, 60000);
