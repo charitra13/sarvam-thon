@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { aliasKey, buildIndex } from "../lib/catalog.js";
-import { parseLine } from "../lib/line.js";
+import { numbersInDigits, parseLine } from "../lib/line.js";
 import { chooseItem, draftLine, matchLine, rememberedName } from "../lib/match.js";
 import { editRowUnit } from "../lib/draft.js";
 import rows from "./fixtures/catalog.json";
@@ -212,6 +212,23 @@ describe("matchLine", () => {
     // No item has this number, so it is only the shop's own way of saying it.
     const own = buildIndex(items, [{ alias: aliasKey("natraj 777 pencil"), item_id: picture }]);
     expect(draftLine(own, "10 natraj 777 pencil")).toMatchObject({ status: "sure", item_id: picture });
+  });
+
+  test("no describing word hides another item's number from a pick", () => {
+    const picture = 1897;
+    for (const phrase of [
+      "10 natraj pencil number 621", "दस नटराज पेंसिल नंबर छः सौ इक्कीस", "10 natraj 621 pencil box", "10 natraj 621 HB pencil", "10 natraj picture pencil 621", "10 natraj wali 621 pencil", "10 natraj 621",
+    ]) {
+      expect([phrase, rememberedName(index, { heard: phrase, item_id: picture })]).toEqual([phrase, null]);
+      // Learned by an earlier version.
+      const { name } = parseLine(phrase);
+      const learned = buildIndex(items, [{ alias: aliasKey(numbersInDigits(name)), item_id: picture }]);
+      expect([phrase, draftLine(learned, phrase).status]).toEqual([phrase, "ask"]);
+      expect(rememberedName(index, { heard: phrase, item_id: 1896 })).not.toBeNull();
+    }
+    // Another brand's 621, or a number no Natraj pencil has, is no reason to forget.
+    expect(rememberedName(index, { heard: "10 natraj 777 pencil box", item_id: picture })).toBe("natraj 777 pensil boks");
+    expect(rememberedName(index, { heard: "10 apsara 621 pencil", item_id: 1890 })).toBe("apsara 621 pensil");
   });
 
   test("a number said in words finds the item that has it in digits, and stays out of the quantity and the rate", () => {
