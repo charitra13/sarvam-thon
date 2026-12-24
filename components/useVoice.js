@@ -251,6 +251,13 @@ function createVoice({ latest, onView }) {
   }
   const letGo = (more) => dispatch("release", more);
 
+  let finger = null; // the one that pressed the button: another can touch it and lift
+  function liftFinger(event) {
+    if (event.pointerId !== finger) return;
+    finger = null;
+    letGo();
+  }
+
   return {
     press,
     letGo,
@@ -268,10 +275,12 @@ function createVoice({ latest, onView }) {
       onPointerDown(event) {
         if (!event.isPrimary || event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);
+        finger = event.pointerId;
         press();
       },
-      onPointerUp: () => letGo(),
-      onPointerCancel: () => letGo(),
+      onPointerUp: liftFinger,
+      onPointerCancel: liftFinger,
+      onLostPointerCapture: liftFinger, // the browser can take a finger away without either
       onContextMenu: (event) => event.preventDefault(),
       // Enter, Space and screen readers click without a pointer.
       onClick(event) {
