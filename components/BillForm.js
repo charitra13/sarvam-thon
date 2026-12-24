@@ -206,6 +206,7 @@ export default function BillForm({
     if (stage !== "final" && isEndInView(grown)) window.scrollBy(0, grown);
   });
   const resetRef = useRef(null); // Start over, or Keep once it asks
+  const findFocusRef = useRef(null); // finds what gets the focus next
   const lastQuestionRef = useRef(null);
   const [inField, setInField] = useState(false);
 
@@ -295,13 +296,16 @@ export default function BillForm({
 
   // For a button that goes away with the focus on it. A tap must not open the phone's keyboard or move the page.
   const passFocus = useCallback((find) => {
-    // Without its last line a final bill goes back to the line box, which is there a frame later.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (document.activeElement !== document.body) return;
-      const el = find();
-      if (pointerRef.current !== "touch" || !el?.matches("input")) el?.focus({ preventScroll: Boolean(pointerRef.current) });
-    }));
+    findFocusRef.current = find;
   }, []);
+  // Without its last line a final bill goes back to the line box, which is only there after one more render.
+  useEffect(() => {
+    const el = findFocusRef.current?.();
+    if (!el) return;
+    findFocusRef.current = null;
+    if (document.activeElement !== document.body || (pointerRef.current === "touch" && el.matches("input"))) return;
+    el.focus({ preventScroll: Boolean(pointerRef.current) });
+  });
 
   // After a tap on something in a row that then goes away.
   const focusAfter = useCallback((key) => {
