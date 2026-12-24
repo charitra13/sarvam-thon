@@ -235,6 +235,18 @@ describe("matchLine", () => {
     expect(draftLine(index, "पचास Sangam Register Att No आठ 18sh 45A").status).toBe("ask");
   });
 
+  test("a number that counts something, or could be the rate, is not taken for one in the item's name", () => {
+    for (const phrase of [
+      "दस डोम्स रेसिट पाँच पीस रबर रेट तीन रुपये", "das doms recit 5 pcs eraser rate 3", "10 doms recit 5 packet eraser",
+      // 50 is the printed price of this sketch book. Without "wala" it may be the rate.
+      "10 8628 sketch book pachaas",
+    ]) expect([phrase, draftLine(index, phrase).status]).toEqual([phrase, "ask"]);
+    expect(draftLine(index, "das doms recit paanch eraser rate 3")).toMatchObject({ status: "sure", unit_price: 3 });
+    expect(draftLine(index, "10 8628 sketch book pachaas wali")).toMatchObject({ status: "sure", item_id: 1502 });
+    // The item's own name counts them too.
+    expect(draftLine(index, "das Paras EVR Ballpen pachaas pcs jar")).toMatchObject({ status: "sure", item_id: 3453, qty: 10 });
+  });
+
   test("a pick is remembered whether its number was said in words or typed in digits", () => {
     const learn = (heard, item_id) => buildIndex(items, [{ alias: rememberedName(index, { heard, item_id }), item_id }]);
     const [words, digits] = ["दस नटराज सात सौ सतहत्तर पेंसिल", "10 natraj 777 pencil"];
