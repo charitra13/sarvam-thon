@@ -408,6 +408,40 @@ describe("a spoken customer", () => {
     expect(say(draft, "doosra").draft).toMatchObject({ customer_id: null, rows: [{ status: "sure" }] });
   });
 
+  describe("chosen for a name with more words after it", () => {
+    const heard = (draft) => (draft.heard ?? []).map(({ text }) => text);
+    const kajal = say(EMPTY, "party Verma Book Depot kajal white").draft;
+
+    test("leaves those words in the heard list, by tap and by voice", () => {
+      expect(kajal).toMatchObject({ customer_id: null, heard_customer: { name: "Verma Book Depot kajal white" } });
+      const tapped = chooseCustomer(kajal, customers[0], kajal.heard_customer);
+      expect(tapped).toMatchObject({ customer_id: 7, heard_customer: null, heard: [{ text: "kajal white" }] });
+      expect(tapped.heard[0].key).toBeTruthy();
+      const { draft, changes } = say(kajal, "pehla");
+      expect([draft.customer_id, heard(draft)]).toEqual([7, ["kajal white"]]);
+      expect(changes).toEqual([{ type: "customer", customer: customers[0] }, { type: "heard" }]);
+      // Said again as a clear name, and with words that were already there.
+      expect(heard(say({ ...kajal, heard: [{ key: "h", text: "haan bolo" }] }, "party Verma Book Depot").draft)).toEqual(["haan bolo", "kajal white"]);
+    });
+
+    test("leaves nothing when they are the name, the town, or only polite", () => {
+      const sharma = { id: 11, name: "Sharma Paper House", address: "Belwa Bazar" };
+      for (const [name, customer, left] of [
+        ["वर्मा बुथ डिपो", customers[0], []], ["Verma", customers[0], []], ["Verma Book Depot ji", customers[0], []], ["Verma bhai", customers[0], []], ["Verma Depot", customers[0], []], ["Geeta", customers[0], []],
+        ["Sharma Paper House Belwa", sharma, []], ["Sharma Belwa Bazar", sharma, []], ["S.K. Traders", { id: 12, name: "SK Traders Gonda" }, []], ["Gyan Deep Books", { id: 13, name: "Gyandeep Books" }, []],
+        // A word of the name that comes later than the name can have it is an item's.
+        ["Verma drawing book", customers[0], ["drawing book"]], ["Sharma Paper House kajal white paper", sharma, ["kajal white paper"]], ["Sharma kajal white paper", sharma, ["kajal white paper"]], ["Verma Book Depot kajal and white", customers[0], ["kajal and white"]],
+        // Someone else than was heard: only the first word is surely the name.
+        ["Geeta kajal white", customers[0], ["kajal white"]],
+      ]) {
+        const asked = { ...EMPTY, heard_customer: { name, after: [] } };
+        expect([name, heard(chooseCustomer(asked, customer, asked.heard_customer))]).toEqual([name, left]);
+      }
+      // Chosen for no question, or before this one came up.
+      expect(heard(chooseCustomer(kajal, customers[0], undefined))).toEqual([]);
+    });
+  });
+
   test("and a first line said in one breath do both", () => {
     const { draft, changes } = say(EMPTY, "party Verma Book Depot, sau natraj 621 pencil");
     expect(draft.customer_id).toBe(7);
