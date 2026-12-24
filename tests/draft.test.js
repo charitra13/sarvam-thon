@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { validateBill } from "../lib/bill.js";
 import { buildIndex } from "../lib/catalog.js";
 import {
   activeQuestion,
@@ -127,6 +128,17 @@ describe("normalizeFromBill and createDraft", () => {
 });
 
 describe("row helpers", () => {
+  test("a very long line keeps as much of its words as a bill can hold", () => {
+    const text = `10 natraj 621 pencil ${"bada ".repeat(120)}`;
+    const [row] = addLineRow(index, [], text, "k1");
+    expect(row).toMatchObject({ qty: 10, heard: text.slice(0, 500) });
+    const { bill, error } = validateBill(buildBillPayload({
+      save_key: "550e8400-e29b-41d4-a716-446655440000", customer_id: 5, invoice_no: "", invoice_date: "2026-12-24", rows: [pickRowItem(editRowRate(row, "3"), items.find((item) => item.id === 1896))],
+    }));
+    expect(error).toBeUndefined();
+    expect(bill.lines[0]).toMatchObject({ item_id: 1896, qty: 10, unit_price: 3 });
+  });
+
   test("addLineRow adds a matched or ask row and ignores blank lines", () => {
     expect(addLineRow(index, [], "   ", "k1")).toEqual([]);
 
