@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { saveBillAction } from "../app/actions.js";
 import { validateBill } from "../lib/bill.js";
 import { buildIndex } from "../lib/catalog.js";
-import { matchCustomer } from "../lib/customer-match.js";
 import {
   DRAFT_KEY,
   activeQuestion,
   addLineRow,
   answerFromText,
   buildBillPayload,
+  chooseCustomer,
   computeBillSummary,
   createDraft,
   editRowQty,
@@ -20,6 +20,7 @@ import {
   findErrorRowIndex,
   hasDraftConflict,
   isDraftEmpty,
+  markCustomer,
   nextQuestion,
   pickRowItem,
   removeRow,
@@ -28,7 +29,7 @@ import {
   markRowOnce,
 } from "../lib/draft.js";
 import { whatIsLeft } from "../lib/left.js";
-import { activeAsk } from "../lib/spoken-bill.js";
+import { activeAsk, customersFor } from "../lib/spoken-bill.js";
 import BillNotices from "./BillNotices.js";
 import BillRow, { rowGrid } from "./BillRow.js";
 import { FinalActions, LineEntry, RunningTotal } from "./Composer.js";
@@ -179,6 +180,8 @@ export default function BillForm({
   const readyRef = useRef(false);
   const savedRef = useRef(false);
   const savingRef = useRef(false);
+  const askRef = useRef(null); // the question on the screen
+  const typedPickersRef = useRef(new Set()); // lines whose item search has something typed in it
   const announceSeqRef = useRef(0);
 
   const customerRef = useRef(null);
@@ -270,8 +273,6 @@ export default function BillForm({
   // The newest question comes first, until the bill has ended and guideKey takes them from the top.
   const question = activeQuestion(draft.rows, { guideKey, pickerKey: pickerState.key });
   const questionKey = question?.key ?? null;
-  const openAsk = activeAsk(draft, { customers: allCustomers, guideKey, pickerKey: pickerState.key });
-
   const charges = draft.charges ?? [];
   const summary = useMemo(() => computeBillSummary(draft.rows, draft.charges), [draft.rows, draft.charges]);
 
@@ -318,12 +319,14 @@ export default function BillForm({
     return isEndInView() || Date.now() - touchedAtRef.current > READING_MS;
   }
 
+  // The question as it is now: a customer who is still being added answers the one from when that began.
+  const askedCustomer = draft.heard_customer;
   const selectCustomer = useCallback((customer) => {
-    change((prev) => ({ ...prev, customer_id: customer.id, heard_customer: null }));
+    change((prev) => chooseCustomer(prev, customer, askedCustomer));
     customerRef.current?.close();
     announce(`Customer set to ${customer.name}.`);
     focusLineBox();
-  }, [change, announce, focusLineBox]);
+  }, [change, announce, focusLineBox, askedCustomer]);
 
   // For a typed line. Spoken ones come through useSpokenBill.
   const addLine = useCallback((text) => {
@@ -339,13 +342,13 @@ export default function BillForm({
     draft,
     draftRef,
     change,
-    ask: openAsk,
+    askRef,
     where: () => ({
       index,
       customers: allCustomers,
-      pickerKey: pickerState.key,
+      isPicking: (key) => pickerState.key === key || typedPickersRef.current.has(key),
       // An empty field is waiting to be filled, and voice can do that too.
-      typingKey: document.activeElement?.value ? /^(?:qty|unit|rate)-(.+)/.exec(document.activeElement.id)?.[1] : null,
+      isTyping: (key) => Boolean(document.activeElement?.value) && [`qty-${key}`, `unit-${key}`, `rate-${key}`].includes(document.activeElement.id),
     }),
     makeKey: makeRowKey,
     disabled: !ready || saving,
@@ -353,17 +356,17 @@ export default function BillForm({
       byVoiceRef.current = true;
       mayScrollRef.current = mayScroll();
       const said = [];
-      for (const { type, row, after, name } of changes) {
+      for (const { type, row, after, name, byHand } of changes) {
         if (type === "line") {
           setGuideKey(null);
           said.push(describeAdded(row));
         }
         if (type === "line" || type === "qty" || type === "rate") showKeyRef.current = (row ?? after).key;
         // Closes the form for a customer heard before, and one still being added no longer goes on the bill.
-        if (type === "customer" || type === "ask_customer") customerRef.current?.close();
+        if (type === "customer" || (type === "ask_customer" && !byHand)) customerRef.current?.close();
         if (type === "ask_customer") {
           said.push(`Heard customer ${name}. Choose the customer.`);
-          if (!matchCustomer(allCustomers, name).choices.length) customerRef.current?.add(name, { focus: false });
+          if (!byHand && !customersFor(allCustomers, name).length) customerRef.current?.add(name, { focus: false });
         }
         if (type === "heard") said.push("Some words were not clear. They are above the line box.");
       }
@@ -382,11 +385,16 @@ export default function BillForm({
     onEnd: () => setStage((now) => (now === "add" ? "settle" : now)),
   });
 
-  // What a lone 1, 2 or 3 would answer. A recording that failed takes the place of the customer's choices.
+  // What a lone 1, 2 or 3 answers, and "pehla" by voice. A recording that failed takes the place of the
+  // customer's choices, and nobody can answer what they can't see.
+  const openAsk = activeAsk(draft, { customers: allCustomers, guideKey, pickerKey: pickerState.key });
   const ask = openAsk?.customer && voice.clips.some(({ status }) => status === "failed") ? null : openAsk;
+  useEffect(() => {
+    askRef.current = ask;
+  });
   const customerQuestion = draft.heard_customer && {
     name: draft.heard_customer.name,
-    choices: matchCustomer(allCustomers, draft.heard_customer.name).choices,
+    choices: customersFor(allCustomers, draft.heard_customer.name),
     numbered: Boolean(ask?.customer),
   };
   const answers = ask && `1${ask.choices.length > 1 ? `–${ask.choices.length}` : ""}`;
@@ -464,6 +472,7 @@ export default function BillForm({
     setPickerState(open ? { key, autoFocus: true } : { key: null, autoFocus: false });
     if (!open) focusAfter(key);
   }, [focusAfter]);
+  const handlePickerTyped = useCallback((key, typed) => typedPickersRef.current[typed ? "add" : "delete"](key), []);
   const closePicker = useCallback((key) => {
     setPickerState((prev) => (prev.key === key ? { key: null, autoFocus: false } : prev));
   }, []);
@@ -705,6 +714,9 @@ export default function BillForm({
             customers={allCustomers}
             whileAdding={whileAdding}
             onSelect={selectCustomer}
+            onEdit={() => {
+              draftRef.current = markCustomer(draftRef.current);
+            }}
             onAdded={(added) => setExtraCustomers((prev) => [...prev, added])}
           />
 
@@ -784,6 +796,7 @@ export default function BillForm({
                 categories={categories}
                 index={index}
                 onTogglePicker={handleTogglePicker}
+                onPickerTyped={handlePickerTyped}
                 onQtyChange={handleQtyChange}
                 onUnitChange={handleUnitChange}
                 onRateChange={handleRateChange}
@@ -857,7 +870,7 @@ export default function BillForm({
           onNewCustomer={() => customerRef.current?.add(draft.heard_customer.name, { focus: true })}
           onDismissCustomer={() => {
             dismissCustomerQuestion();
-            customerRef.current?.close();
+            if (!customerQuestion.choices.length) customerRef.current?.close(); // its form
           }}
           onRetrySave={() => handleSave()}
           onSaveSeparately={() => handleSave(makeUuid())}

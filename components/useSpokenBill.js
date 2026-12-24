@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { hearClip, lastFor, stillStands, undoSpoken } from "../lib/spoken-bill.js";
+import { hearClip, lookAt, skipClip, stillStands, undoSpoken } from "../lib/spoken-bill.js";
 import { readSpoken } from "../lib/spoken.js";
 import { customerDetail, formatMoney } from "./format.js";
 import { useVoice } from "./useVoice.js";
@@ -37,9 +37,9 @@ const TOAST_TEXT = {
 };
 
 // Joins the microphone to the bill. `draftRef` is the bill as it is now, because several recordings can
-// come back before the next render. `ask` is the question on the screen, and `where` the rest of what the
+// come back before the next render. `askRef` is the question on the screen, and `where` the rest of what the
 // words need to know about it.
-export function useSpokenBill({ draft: shown, draftRef, change, ask, where, makeKey, disabled, onChanges, onUndone, onChangeCustomer, onListen, onEnd }) {
+export function useSpokenBill({ draft: shown, draftRef, change, askRef, where, makeKey, disabled, onChanges, onUndone, onChangeCustomer, onListen, onEnd }) {
   const [noWords, setNoWords] = useState(null);
   const [hidden, setHidden] = useState(false);
   const offerRef = useRef(null); // the last message with a button
@@ -54,14 +54,8 @@ export function useSpokenBill({ draft: shown, draftRef, change, ask, where, make
     change(() => undone);
   }
 
-  // The recordings after one that just moved the last line are about what it left.
-  function passOn({ about }, last, behind) {
-    for (const later of behind) later.about.last = lastFor(later.about.last, about.last, last);
-  }
-
   function onHeard(clip, text, behind) {
-    const { draft, changes, last } = hearClip(draftRef.current, text, { about: clip.about, ...where(), makeKey });
-    passOn(clip, last, behind);
+    const { draft, changes } = hearClip(draftRef.current, clip, text, behind, { ...where(), makeKey });
     // Words that were not clear don't count, so chatter in the shop can't keep the microphone on.
     const didSomething = changes.some(({ type }) => type !== "heard" && type !== "finish");
     if (didSomething) voice.noteChange();
@@ -85,9 +79,9 @@ export function useSpokenBill({ draft: shown, draftRef, change, ask, where, make
 
   const voice = useVoice({
     disabled,
-    getAbout: () => ({ ask, last: draftRef.current.rows.at(-1) ?? null }),
+    getAbout: () => lookAt(draftRef.current, askRef.current),
     onHeard,
-    onSkipped: (clip, behind) => passOn(clip, null, behind),
+    onSkipped: skipClip,
     onLost: () => change((prev) => ({ ...prev, heard: [...(prev.heard ?? []), { key: makeKey(), lost: 1 }] })),
     // The microphone goes off as soon as someone says so. What was said before that can still be on its way.
     onWords(text) {

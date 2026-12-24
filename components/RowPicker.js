@@ -36,6 +36,7 @@ export default function RowPicker({
   categories,
   index,
   autoFocusSearch,
+  onTyped,
   onPickItem,
   onUseOnce,
   whileAdding,
@@ -65,6 +66,7 @@ export default function RowPicker({
     isOpenRef.current = true;
     return () => {
       isOpenRef.current = false;
+      onTyped(row.key, false);
     };
   }, []);
 
@@ -147,7 +149,7 @@ export default function RowPicker({
   );
 
   return (
-    <div className="mt-3 flex flex-col gap-3 rounded-lg border bg-card p-4" role="region" aria-label={`Choose item for line ${rowIndex + 1}`}>
+    <div className="mt-3 flex flex-col gap-3 rounded-lg border bg-card p-4" role="region" aria-label={`Choose item for line ${rowIndex + 1}`} onChange={() => onTyped(row.key, true)}>
       <Field>
         <FieldLabel htmlFor={`${id}-search`}>Search all items</FieldLabel>
         <Input

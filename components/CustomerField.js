@@ -13,8 +13,9 @@ import { Input } from "@/components/ui/input";
 const digitsOnly = (value) => String(value ?? "").replace(/\D+/g, "");
 const option = "flex min-h-9 cursor-pointer flex-wrap items-baseline justify-between gap-x-3 rounded-md px-3 py-2 max-md:min-h-11 pointer-coarse:min-h-11";
 
-// Search for a customer, or add one. `ref` opens either from elsewhere on the page.
-export default function CustomerField({ ref, id, customer, customers, whileAdding, onSelect, onAdded }) {
+// Search for a customer, or add one. `ref` opens either from elsewhere on the page. `onEdit` says that someone
+// is busy here.
+export default function CustomerField({ ref, id, customer, customers, whileAdding, onEdit, onSelect, onAdded }) {
   const listId = `${id}-list`;
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(false);
@@ -113,6 +114,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
       return;
     }
 
+    onEdit();
     const request = (requestRef.current = {});
     const isNewest = () => requestRef.current === request;
     setAdding(true);
@@ -179,7 +181,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
   }
 
   return (
-    <Field ref={fieldRef}>
+    <Field ref={fieldRef} onFocus={onEdit} onChange={onEdit}>
       <FieldLabel htmlFor={id}>Customer</FieldLabel>
       {!customer || editing ? (
         <div className="relative">

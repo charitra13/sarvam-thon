@@ -31,6 +31,7 @@ const BillRow = memo(function BillRow({
   categories,
   index,
   onTogglePicker,
+  onPickerTyped,
   onQtyChange,
   onUnitChange,
   onRateChange,
@@ -244,6 +245,7 @@ const BillRow = memo(function BillRow({
           categories={categories}
           index={index}
           autoFocusSearch={pickerAutoFocus}
+          onTyped={onPickerTyped}
           onPickItem={onPickItem}
           onUseOnce={onUseOnce}
           whileAdding={whileAdding}

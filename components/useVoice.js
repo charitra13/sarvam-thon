@@ -57,7 +57,7 @@ function createVoice({ latest, onView }) {
     send: sendClip,
     written: (text) => latest.current.onWords(text),
     apply: (clip, text, behind) => latest.current.onHeard(clip, text, behind),
-    skipped: (clip, behind) => latest.current.onSkipped(clip, behind),
+    skipped: (clip, behind) => latest.current.onSkipped(behind),
     changed: publish,
   });
 
@@ -276,7 +276,7 @@ function createVoice({ latest, onView }) {
 
 // Microphone, gestures and the queue of recordings. Each clip is { by: "tap" or "hold", about }, where `about`
 // is what `getAbout()` gave when it began. `onHeard(clip, text, behind)` gets each one in spoken order,
-// `onSkipped(clip, behind)` one that was discarded, `onLost()` says one never ended, and `onWords(text)` gives any text at once.
+// `onSkipped(behind)` the ones after one that was discarded, `onLost()` says one never ended, and `onWords(text)` gives any text at once.
 // Several can arrive before the next render, so they must read the bill from a ref, not from props or state.
 export function useVoice(handlers) {
   const latest = useRef(null);
