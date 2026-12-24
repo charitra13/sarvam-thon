@@ -258,6 +258,11 @@ describe("matchLine", () => {
       expect([phrase, draftLine(learned, phrase).status]).toEqual([phrase, "ask"]);
       expect(rememberedName(index, { heard: phrase, item_id: 1896 })).not.toBeNull();
     }
+    // "The 621 one" is said like a printed price.
+    for (const heard of ["10 natraj 621 wali pencil", "दस नटराज छः सौ इक्कीस वाली पेंसिल"]) {
+      expect(rememberedName(index, { heard, item_id: picture })).toBeNull();
+      expect(draftLine(buildIndex(items, [{ alias: aliasKey("natraj pencil 621/-"), item_id: picture }]), heard).status).toBe("ask");
+    }
     // Another brand's 621, or a number no Natraj pencil has, is no reason to forget.
     expect(rememberedName(index, { heard: "10 natraj 777 pencil box", item_id: picture })).toBe("natraj 777 pensil boks");
     expect(rememberedName(index, { heard: "10 apsara 621 pencil", item_id: 1890 })).toBe("apsara 621 pensil");
