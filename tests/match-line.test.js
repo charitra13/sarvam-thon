@@ -272,6 +272,7 @@ describe("matchLine", () => {
 
   test("a number that counts something, or could be the rate, is not taken for one in the item's name", () => {
     for (const phrase of [
+      "do sau natraj pencil नटराज पेंसिल छः सौ इक्कीस", // two lines without a pause
       "दस डोम्स रेसिट पाँच पीस रबर रेट तीन रुपये", "das doms recit 5 pcs eraser rate 3", "10 doms recit 5 packet eraser",
       // 50 is the printed price of this sketch book. Without "wala" it may be the rate.
       "10 8628 sketch book pachaas",

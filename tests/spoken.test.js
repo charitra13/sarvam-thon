@@ -221,6 +221,7 @@ describe("a pause between two parts wins over reading the clip as one", () => {
     // The rate stays with the words it was said with.
     ["das notebook। Shivalal long notebook ₹चालीस", [["ask", 10, "notebook", null], ["ask", null, "Shivalal long notebook", 40]]],
     ["sau rubber, sau 25 natraj pencil rate 3", [["ask", 100, "rubber", null], ["ask", null, "sau 25 natraj pencil", 3]]],
+    ["do sau Chawla Ladger 7 No. do darjan DORI rate 3", [["sure", 200, "Chawla Ladger Laderbinding  7 No", 250.01], ["sure", 24, "DORI", 3]]],
     // The comma is the item's own.
     ["party Teen Murti Store bees PRACTICAL PHYSICS, 144 Pages 622 rate 40", [["customer", "Teen Murti Store"], ["sure", 20, "PRACTICAL PHYSICS, 144 Pages  622", 40]]],
     // Surnames and other names that are also numbers.
@@ -235,7 +236,12 @@ describe("a pause between two parts wins over reading the clip as one", () => {
 
   test("a clip that could be cut in two places, or not at all, is only heard", () => {
     for (const text of [
-      "party Mohan Das sau natraj pencil 621", "party Kishan Nau bees PRACTICAL PHYSICS, 144 Pages 622 rate 40", "party Verma sau rubber Doms", "party Ram Lakh do rubber", "party Verma Nau Chandi", "पार्टी मोहन दस रबर",
+      "party Mohan Das sau natraj pencil 621", "sau rubber bees PRACTICAL PHYSICS, 144 Pages 622 rate 40", "paanch DAYTONA BLK/GLD. BALLPEN 200 (PARI) rate 3 sau rubber",
+      // Is this the rate of what came before it, or after?
+      "sau rubber, rate teen rupaye doms fusion pencil", "सौ रबर, ₹तीन doms fusion pencil", "sau rubber, teen rupaye doms fusion pencil",
+      // A size with no name.
+      "10 13x16 No 5 rate 3. doms fusion pencil",
+      "party Kishan Nau bees PRACTICAL PHYSICS, 144 Pages 622 rate 40", "party Verma sau rubber Doms", "party Ram Lakh do rubber", "party Verma Nau Chandi", "पार्टी मोहन दस रबर",
       // One item with a pause in its name, or two lines.
       "10 doms, fusion pencil", "दस डोम्स रेसिट। रबर रेट तीन रुपये", "दस डोम्स रेसिट, पाँच पीस", "दस डोम्स रेसिट, पाँच",
     ]) expect(read(text)).toEqual([{ type: "unsure", text }]);
