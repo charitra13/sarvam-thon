@@ -616,6 +616,36 @@ describe("a rate or unit left empty on purpose", () => {
     expect(rate(type(reload(type(base, "")), "p", "pc"))).toEqual(["pc", 2.76, "saved"]);
   });
 
+  test("a rate is the same before and after a refresh, whatever was said and however the unit was changed", () => {
+    const sold = { pc: item, box: { id: 5, name: "Natraj 621", unit: "box", sell_price: 27 } };
+    const amounts = ["", "rate 3", "3 rupaye piece", "30 rupaye box", "30 rupaye packet", "rate ₹0", "2.50"];
+    const wrong = [];
+    for (const [soldIn, own] of Object.entries(sold)) {
+      const lists = { itemsById: new Map([[5, own]]), index: buildIndex([own]), customersById: new Map(), defaultDate: "2026-12-23" };
+      const again = (row) => restoreDraft(serializeDraft({ save_key: "550e8400-e29b-41d4-a716-446655440000", customer_id: null, invoice_no: "", invoice_date: "2026-12-22", from_bill: null, rows: [row] }), lists).rows[0];
+      for (const unit of ["", "piece ", "box ", "packet "]) for (const amount of amounts) {
+        const [line] = addLineRow(lists.index, [], `10 ${unit}natraj 621 ${amount}`, "1");
+        // The unit is changed on a line with its item, or while that is still being asked.
+        for (const start of [pickRowItem(line, own), { ...line, item_id: null, status: "ask", choices: [own], unit_price: null, rate_from: null }]) {
+          for (const typed of [["pc"], ["box"], [""], ["packet", "pc"], ["box", "", "piece"], ["pc", "box"]]) {
+            let [live, saved] = [start, start];
+            for (const each of typed) {
+              [live, saved] = [editRowUnit(live, each), again(editRowUnit(saved, each))];
+              if (live.item_id === null) [live, saved] = [pickRowItem(live, own), again(pickRowItem(saved, own))];
+              const [a, b] = [live, saved].map((row) => [row.unit, row.unit_price, row.rate_from].join());
+              if (a !== b) wrong.push(`${line.heard}, sold in ${soldIn}, ${typed}: ${a} then ${b}`);
+            }
+          }
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    // The saved rate is there as soon as the unit is the item's, also when another one was said.
+    const [packets] = addLineRow(buildIndex([item]), [], "10 packet natraj 621", "1");
+    expect(packets).toMatchObject({ unit: "packet", unit_price: null });
+    expect(editRowUnit(packets, "pc")).toMatchObject({ unit_price: 2.76, rate_from: "saved" });
+  });
+
   test("a rate that was said, typed or emptied stays as it is when the unit changes", () => {
     const box = editRowUnit(base, "box");
     expect(editRowUnit({ ...base, unit_price: 3, rate_from: "said" }, "box")).toMatchObject({ unit_price: 3, rate_from: "said" });
