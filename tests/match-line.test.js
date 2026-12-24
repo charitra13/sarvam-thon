@@ -283,6 +283,27 @@ describe("matchLine", () => {
     }
   });
 
+  test("a pick is not remembered against the size or price that was said, or when the words surely mean another item", () => {
+    const next = (heard, item_id) => draftLine(buildIndex(items, [{ alias: aliasKey(numbersInDigits(heard.replace(/^\S+ /, "").replace(/ (\d+) wala$/, " $1/-"))), item_id }]), heard);
+    const id = (name) => items.find((item) => item.name === name).id;
+    for (const [heard, name] of [
+      ["10 fevicol sh 125 gram", "Fevicol SH 250gm  62+"], ["दस फेविकोल एसएच एक सौ पच्चीस ग्राम", "Fevicol SH 250gm  62+"], ["10 natraj scale 15 cm", "Natraj Scale 30cm   12/-"], ["10 fevicol sh 125gm", "Fevicol SH 250gm  62+"],
+      ["10 Parker frontier ST ST GT RB 900 wala", "PARKER FRONTIER ST ST GT RB MRP 750"], ["10 Doms MY 1st Pencil kit 5 wala", "DOMS MY 1ST PENCIL KIT RS.15"], ["10 fevicol sh 33 wala", "Fevicol SH 250gm  62+"], ["10 tape brown 250 wala", "TAPE 300@"],
+      ["10 Montex Crown Ballpen Pouch", "Montex Crown Ballpen"], ["10 doms fusion pencil", "DOMS HELLO PENCIL"],
+    ]) {
+      expect([heard, rememberedName(index, { heard, item_id: id(name) })]).toEqual([heard, null]);
+      // Learned by an earlier version.
+      expect([heard, next(heard, id(name))]).not.toMatchObject([heard, { status: "sure", item_id: id(name) }]);
+    }
+    // The same size or price, another measure, or none in the name.
+    for (const [heard, name] of [
+      ["10 fevicol sh 250 gram wala dabba", "Fevicol SH 250gm  62+"], ["10 fevicol sh bada 62 wala", "Fevicol SH 250gm  62+"], ["10 fevicol sh 1 kg", "Fevicol SH 250gm  62+"], ["10 Parker frontier steel 750 wala", "PARKER FRONTIER ST ST GT RB MRP 750"], ["10 rubber doms 5/-", "Doms Recit 5 Eraser"],
+    ]) {
+      expect([heard, rememberedName(index, { heard, item_id: id(name) })]).not.toEqual([heard, null]);
+      expect([heard, next(heard, id(name))]).toMatchObject([heard, { status: "sure", item_id: id(name) }]);
+    }
+  });
+
   test("a picked line with no words has nothing to remember", () => {
     for (const heard of [null, undefined, ""]) {
       expect(rememberedName(index, { heard, item_id: 1896 })).toBeNull();

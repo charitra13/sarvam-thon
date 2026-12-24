@@ -496,6 +496,19 @@ if (!testUrl) {
       expect(choices.map((c) => c.id)).toEqual([cubo.id, recit.id]);
     });
 
+    test("a pick is remembered when the app only asked because two items have different rates", async () => {
+      const zed = (await data.addItem({ name: "Zebrano Marker", category: "Markers", unit: "pc", sell_price: 20 })).item;
+      const jumbo = (await data.addItem({ name: "Zebrano Marker Jumbo", category: "Markers", unit: "pc", sell_price: 45 })).item;
+      const heard = "10 zebrano marker";
+      const next = async () => draftLine(buildIndex(await data.listItems(), await data.listAliases()), heard);
+      expect(await next()).toMatchObject({ status: "ask", choices: [{ id: zed.id }, { id: jumbo.id }] });
+      await data.createBill({
+        save_key: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb91", customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10",
+        lines: [{ item_id: jumbo.id, name: jumbo.name, qty: 10, unit: "pc", unit_price: 45, heard, picked: true }],
+      });
+      expect(await next()).toMatchObject({ status: "sure", item_id: jumbo.id });
+    });
+
     test("a pick is not remembered for words that carry another item's number", async () => {
       const picture = (await data.addItem({ name: "NATRAJ PICTURE PENCIL", category: "Pencils", unit: "pc", sell_price: 1.77 })).item;
       const coded = (await data.addItem({ name: "Natraj Pencil 621", category: "Pencils", unit: "pc", sell_price: 2.76 })).item;
