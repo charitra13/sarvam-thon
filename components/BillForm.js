@@ -731,9 +731,9 @@ export default function BillForm({
             )}
             {confirmReset ? (
               <>
-                <span>Clear everything typed?</span>
-                <Button variant="destructive" onClick={handleStartOver}>Yes, start over</Button>
-                <Button ref={resetRef} variant="outline" onClick={() => askReset(false)}>Keep editing</Button>
+                <span>Clear this bill?</span>
+                <Button variant="destructive" onClick={handleStartOver}>Clear bill</Button>
+                <Button ref={resetRef} variant="outline" onClick={() => askReset(false)}>Keep</Button>
               </>
             ) : (
               <Button ref={resetRef} variant="outline" onClick={() => askReset(true)}>Start over</Button>
