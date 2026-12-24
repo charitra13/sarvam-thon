@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildIndex } from "../lib/catalog.js";
-import { chooseCustomer, markCustomer } from "../lib/draft.js";
+import { chooseCustomer, editRowRate, markCustomer } from "../lib/draft.js";
 import { activeAsk, hearClip, lookAt, skipClip, stillStands, undoSpoken } from "../lib/spoken-bill.js";
 
 const items = [
@@ -303,6 +303,10 @@ describe("once the item or unit of a line has changed", () => {
     expect(undoSpoken(rate.draft, rate.changes[0]).rows[0]).toMatchObject({ unit_price: 5, rate_from: "saved" });
     expect(undoSpoken(swap(rate.draft, eraser), rate.changes[0])).toBeNull();
     expect(undoSpoken(swap(rate.draft, { unit: "box" }), rate.changes[0])).toBeNull();
+    // Only said again, the saved 5 is a said 5. A 6 typed after that is not the saved rate.
+    const same = say(EMPTY, "sau natraj 621 pencil", "rate paanch rupaye");
+    expect(undoSpoken(same.draft, same.changes[0]).rows[0]).toMatchObject({ unit_price: 5, rate_from: "saved" });
+    expect(undoSpoken({ ...same.draft, rows: [editRowRate(same.draft.rows[0], "6")] }, same.changes[0])).toBeNull();
     const qty = say(EMPTY, "sau natraj 621 pencil", "nahi do sau");
     expect(undoSpoken(swap(qty.draft, eraser), qty.changes[0])).toBeNull();
     const answer = say(EMPTY, "sau doms eraser", "pehla");
@@ -340,6 +344,24 @@ describe("a spoken answer", () => {
     expect(row.choices.length).toBe(2);
     // Not once another item was picked by hand.
     expect(undoSpoken({ ...draft, rows: [{ ...draft.rows[0], item_id: 1 }] }, changes[0])).toBeNull();
+  });
+
+  test("undone, keeps a rate typed since, also when it is the saved one", () => {
+    const asked = say(EMPTY, "sau doms eraser").draft;
+    const [first, second] = asked.rows[0].choices;
+    const { draft, changes: [done] } = say(asked, "pehla");
+    expect(draft.rows[0]).toMatchObject({ item_id: first.id, unit_price: first.sell_price, rate_from: "saved" });
+    for (const typed of [first.sell_price, 61]) {
+      const now = { ...draft, rows: [editRowRate(draft.rows[0], String(typed))] };
+      const undone = undoSpoken(now, done);
+      expect(undone.rows[0]).toMatchObject({ item_id: null, status: "ask", unit_price: typed, rate_from: "said" });
+      expect(say(undone, "doosra").draft.rows[0]).toMatchObject({ item_id: second.id, unit_price: typed, rate_from: "said" });
+    }
+    // Typed and then emptied by hand stays empty. Not touched, it goes with the choice.
+    const emptied = { ...draft, rows: [editRowRate(draft.rows[0], "")] };
+    expect(undoSpoken(emptied, done).rows[0]).toMatchObject({ unit_price: null, rate_from: null, rate_emptied: true });
+    expect(undoSpoken(draft, done).rows[0]).toMatchObject({ unit_price: null, rate_from: null });
+    expect(say(undoSpoken(draft, done), "doosra").draft.rows[0]).toMatchObject({ unit_price: second.sell_price, rate_from: "saved" });
   });
 
   test("with a number past the choices goes to the heard list", () => {
