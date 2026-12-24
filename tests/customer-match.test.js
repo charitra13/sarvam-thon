@@ -124,6 +124,22 @@ describe("asks instead of picking", () => {
   });
 });
 
+describe("letters that only look alike", () => {
+  const named = (...names) => names.map((name, i) => ({ id: i + 1, name }));
+
+  test("Geta is not Zeta", () => {
+    for (const list of [named("Zeta Stationers", "Geeta Stationers"), named("Geeta Stationers", "Zeta Stationers")]) {
+      expect(pick("Geta Stationers", list).toSorted()).toEqual(["Geeta Stationers", "Zeta Stationers"]);
+      expect(pick("Zeta Stationers", list)).toBe("Zeta Stationers");
+      expect(pick("गीता स्टेशनर्स", list)).toBe("Geeta Stationers");
+    }
+    expect(pick("Geta Stationers", named("Zeta Stationers"))).toEqual(["Zeta Stationers"]);
+    // The same letter in both scripts, and z and j, which Hindi often writes alike.
+    expect(pick("दुर्गेश ट्रेडर्स", named("Durgesh Traders"))).toBe("Durgesh Traders");
+    expect(pick("जेनिथ पेपर हाउस", named("Zenith Paper House"))).toBe("Zenith Paper House");
+  });
+});
+
 describe("a name misheard by one sound is offered, never filled in", () => {
   const list = ["Gupta Stationers", "Verma Book Depot", "Sharma Book Depot", "Jain Stationers", "Mittal Traders", "Goyal Brothers", "Ram Kirana Store", "P.K. Traders"]
     .map((name, i) => ({ id: i + 1, name }));
