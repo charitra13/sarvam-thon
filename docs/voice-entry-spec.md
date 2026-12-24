@@ -31,7 +31,8 @@ wrong quantity, item or customer that nobody notices is worse than an extra ques
 3. **Spoken order is kept.** "Nahi, do sau" must change the line said just before it, even if its clip
    comes back from the server first. An answer goes to the question on screen when it was spoken, and a
    correction to the line that was last then. If that line is gone, was changed by hand since, or is being
-   typed in, or the recording before it was discarded, the words go to the Heard list.
+   typed in, or having its item searched, or the recording before it was discarded, the words go to the
+   Heard list. A customer picked by hand is never replaced by one said earlier, or by a late answer.
 4. **A person taps Save.** There is no spoken save.
 5. **A total is called final only when nothing is open**: no question, missing quantity or rate, clip in
    progress, failed clip or Heard entry, and a customer is chosen.
@@ -58,10 +59,11 @@ a long bill; tapping it opens the customer picker.
 - The button shows its state in words as well as colour: Speak, Listening, Writing. It says Listening
   only once the microphone is really on, so the first word is not cut off.
 - Holding on the final bill goes back to the composer, then returns with the new line.
-- The mic gives up after 2 minutes of loading, 8 seconds without sound from the device, or 5 seconds
-  trying to stop, and is always released.
+- The mic gives up after 1 minute of waiting for permission, 2 minutes of loading, 8 seconds without
+  sound from the device, or 5 seconds trying to stop, and is always released.
+- Only the finger that pressed the button ends a hold.
 - On computers F2 does the same as the button, tap and hold, also while typing in the line box. Only
-  Ctrl+K and ⌘K are taken today.
+  Ctrl+K and ⌘K are taken today. F2 can't start the mic while the search window is open.
 - Phones and tablets get a large mic button. Tablets and computers show quantity, rate and amount in
   columns. Nothing may need hover.
 
@@ -98,7 +100,8 @@ tapping the mic, goes back to the composer. Save opens the saved bill with Print
 
 ### Toasts
 
-At the top centre, one at a time, because new rows, the total and the mic are all at the bottom.
+At the top centre, over the top bar, one at a time, because new rows, the total and the mic are all at
+the bottom and the buttons of the bill must stay free.
 
 | Toast | Stays |
 |---|---|
@@ -166,7 +169,7 @@ stationery item (579) from `tests/fixtures/catalog.json`:
 | What was said | Right item, no question | Different item, no question | Asked |
 |---|---|---|---|
 | Full name | 523 (was 560) | 0 | 56 (was 19) |
-| First 3 words | 310 (was 338) | 1 (was 9) | 268 (was 232) |
+| First 3 words | 311 (was 338) | 0 (was 9) | 268 (was 232) |
 | First 2 words | 188 (was 207) | 0 (was 4) | 391 (was 368) |
 
 The earlier figures are from before the app asked whenever another item with a different rate, unit or
@@ -193,22 +196,35 @@ Keep logic in pure modules with tests, and `BillForm.js` (already about 1,000 li
 
 ### Reading speech
 
-A number or a price with no name is `unsure`, not a line, and so is "nahi" or "galat" inside a longer
-line. "Party" and a line said in one breath become two actions.
-
-A rate that was said but can't be used ("rate ₹0", "2,50") is left empty and shown as missing, never
-replaced by the saved rate. Number words inside an item's name are compared as digits, so "छः सौ इक्कीस"
-finds Natraj Pencil 621.
+The voice service usually leaves out the comma or full stop between two items said quickly: it wrote one
+in 5 of 18 test clips. So a clip is not trusted to hold one thing. **It becomes one row, or one customer,
+only when it can be one thing. Otherwise it is split where the cut is certain, or its words go to the
+Heard list.** Losing a second item is worse than asking.
 
 1. **Strip fillers** from the start (haan, achha, aur, phir, bhaiya, ok) and end (likh do, likho), in
    both scripts, along with closing punctuation.
-2. **Check for a command.** The whole utterance must be the command; a command word inside a longer
-   line is part of the line. The customer command must start with "party" or "customer" and have a name
-   after it.
-3. **Split two lines said in one breath**, at a comma, danda (।) or "aur", only when each part has its
-   own quantity and its own name.
-4. **Otherwise it is a line** if it has a quantity, a printed price or a rate, or matches an item with
-   status `sure`. Anything else is `unsure` and goes to the Heard list.
+2. **Check for a command.** If the whole clip is one, do it. "Bill poora" after a line or a customer
+   finishes the bill once that is added. Any other command inside a longer clip makes it `unsure`, and it
+   is looked for before any item is matched, so "10 pen delete" never becomes a Goldex Delta pen.
+3. **Cut at a pause**: a comma, danda (।), full stop or "aur", when what follows can stand alone. "10 pen,20
+   pencil" is cut without a space too; "2,50" and "1,200" are numbers. A pause inside an item's own name
+   doesn't cut it.
+4. **Without a pause**, a clip is one line only if every number in it is the line's own quantity, rate or
+   printed price, or is in one item's name together with the other known words. "10 doms pencil 100 marker
+   rate 5" is `unsure`. A name that is not in the list at all still makes a row.
+5. **A customer** is a name after "party" or "customer". A second "party", another command or a number that
+   isn't part of the shop's name ends it. "14 Book Depot" is a name.
+6. **An answer or a correction counts only as the first thing in a clip.** After a pause it would be about
+   a row nobody has seen yet.
+
+A number or a price with no name is `unsure`, not a line, and so is "nahi" or "galat" inside a longer
+line.
+
+A rate that was said but can't be used ("rate ₹0", "2,50", "2 rupaye 150 paise") is left empty and shown as
+missing, never replaced by the saved rate. So is an unclear quantity: "dedh sau pachaas". "Pachaas paise
+wala" is a printed price. The service writes सौ as सो, so "दो सो" is 200, but a line that starts with a
+bare सो asks. Number words inside an item's name are compared as digits, so "छः सौ इक्कीस" finds Natraj
+Pencil 621.
 
 | Command | Said as | Effect |
 |---|---|---|
@@ -251,6 +267,9 @@ The word comparison in `lib/catalog.js` can be reused: `similar` needs exporting
 
 - Compare whole names in both directions. "Gupta" alone fits every Gupta, so it asks.
 - Words many shops share (book, depot, store, stationers, traders, general) must not decide a match.
+- A name said or typed exactly wins over a similar one, unless the two sound the same (Verma and Varma).
+- Initials match however they are written: "AK Traders" offers A.K. Traders.
+- A town counts only after the customer's name.
 - Hindi, English and misspelt forms must give the same answer. Test with invented names; the shop's real
   customer list stays out of the repo.
 
@@ -342,8 +361,10 @@ The matcher already reads a table of confirmed names, `item_aliases`, but nothin
   as Doms Recit 5 Eraser, the app still asks. A remembered choice should give way only to a brand or
   product-kind conflict.
 - A pick that contradicts a number in the words is not remembered: "natraj 621 pencil" can't be learned as
-  an item without 621 while Natraj Pencil 621 exists.
-- Otherwise two different picks for the same words keep both, and the app asks again with both on top.
+  an item without 621 while Natraj Pencil 621 exists. Nor is a pick with another printed price than the
+  one said, when the item's name has one, or with another brand.
+- Otherwise two different picks for the same words keep both, and the app asks again with both on top. A
+  pick that contradicts a number of another item of the brand doesn't count.
   `buildIndex` already does this, and it limits the damage from one wrong pick.
 
 **Done when** saying "sau rubber Doms paanch wala", picking an item and saving makes the next bill fill
@@ -399,8 +420,8 @@ offline.
 
 - Real people speaking. 14 lines spoken by the Mac's Hindi voice went through the real service: every
   mode answered in under a second, `codemix` turned "do sau, paanch wala" into 205 as feared, and
-  `verbatim` kept it. `verbatim` also heard "sau" as सो once, which loses the quantity, so watch for that
-  in the recordings.
+  `verbatim` kept it. It heard "party" as भारती in one of several runs of the same clip. Nothing is lost,
+  but the customer has to be picked, so watch for that in the recordings.
 - Whether Sarvam keeps the audio it receives. The pages read don't say.
 - `@ricky0123/vad-web` on a real iPhone.
 - What the 80 and 11,414 on the sample slip are. The user hasn't said.
