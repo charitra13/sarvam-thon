@@ -36,7 +36,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
   const matches = useMemo(() => {
     const q = normText(query);
     if (!q) return customers.slice(0, 25);
-    const qDigits = digitsOnly(q);
+    const qDigits = /\p{L}/u.test(q) ? "" : digitsOnly(q); // "Sector 10" is a name
     const list = [];
     for (const c of customers) {
       const nameMatch = normText(c.name).includes(q);
