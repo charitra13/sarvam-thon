@@ -629,10 +629,14 @@ describe("rate, as the voice service hears it", () => {
     expect(words.size).toBeGreaterThan(3000);
     const others = "red रेड lal blue neela bada badi chhota mota patla rim ream रिम roll रोल ras rs रु रुपये rupaye total kul sab saikda reel".split(" ");
     expect([...words, ...others].filter(isHeardRate)).toEqual([]);
-    // An item added later keeps its word too, however it is said.
-    expect(["rake", "रेक"].map(isHeardRate)).toEqual([true, true]);
-    buildIndex([{ id: 1, name: "Rake Marker", unit: "pc", sell_price: 5 }]);
-    expect(["rake", "रेक"].map(isHeardRate)).toEqual([false, false]);
+    // An item added later keeps its word too, however it is said, but only while it has that name.
+    const all = rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name, category, unit, sell_price }));
+    const heard = () => ["rake", "रेक", "reb", "रेब", "race"].map(isHeardRate);
+    expect(heard()).toEqual([true, true, true, true, false]);
+    buildIndex([...all, { id: 1, name: "Rake Marker", unit: "pc", sell_price: 5 }, { id: 2, name: "REB Notebook", unit: "pc", sell_price: 5 }]);
+    expect(heard()).toEqual([false, false, false, false, false]);
+    buildIndex(all);
+    expect(heard()).toEqual([true, true, true, true, false]);
   });
 });
 
