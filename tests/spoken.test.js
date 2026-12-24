@@ -1,8 +1,8 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { buildIndex } from "../lib/catalog.js";
+import { buildIndex, isHeardRate } from "../lib/catalog.js";
 import { matchCustomer } from "../lib/customer-match.js";
 import { parseLine } from "../lib/line.js";
-import { draftLine } from "../lib/match.js";
+import { chooseItem, draftLine } from "../lib/match.js";
 import { readSpoken } from "../lib/spoken.js";
 import rows from "./fixtures/catalog.json";
 
@@ -267,8 +267,8 @@ describe("a pause between two parts wins over reading the clip as one", () => {
 describe("two things in one clip without a pause mark", () => {
   const ask = (qty, name, rate = null) => ["ask", qty, name, rate];
   test.each([
-    ["दस डोम्स रेसेट पाँच पीस रबर रेब तीन रुपये।", [["sure", 10, "Doms Recit 5 Eraser", 6.12], ask(5, "रबर रेब", 3)]],
-    ["दस डोम्स रेसेट पाँच पीस रबर रेब तीन रुपये", [["sure", 10, "Doms Recit 5 Eraser", 6.12], ask(5, "रबर रेब", 3)]],
+    ["दस डोम्स रेसेट पाँच पीस रबर रेब तीन रुपये।", [["sure", 10, "Doms Recit 5 Eraser", 6.12], ask(5, "रबर", 3)]],
+    ["दस डोम्स रेसेट पाँच पीस रबर रेब तीन रुपये", [["sure", 10, "Doms Recit 5 Eraser", 6.12], ask(5, "रबर", 3)]],
     ["बीस नटराज पेंसिल, दस सेलोपेन।", [ask(20, "नटराज पेंसिल"), ask(10, "सेलोपेन")]],
     ["सो क्लासमेट कॉपी पचास हेवेकोल।", [["unsure"]]],
     ["दो दर्जन कैमलिन स्केच पेन तीन पैकेट डोम्स पेंसिल", [ask(24, "कैमलिन स्केच पेन"), ask(3, "डोम्स पेंसिल")]],
@@ -603,6 +603,36 @@ describe("a count right before a product, when one was named already", () => {
     const own = buildIndex([...rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name, category, unit, sell_price })), { id: 90001, name: "Doms Eraser 2 Pencil Combo", unit: "pc", sell_price: 20 }]);
     for (const text of ["10 doms eraser 2 pencil combo", "10 doms eraser do pencil combo"]) expect([text, readSpoken(text, { index: own })]).toEqual([text, [{ type: "line", text }]]);
     for (const text of ["10 cello wb marker pen 25/-", "10 cello wb marker pen 25 wala", "10 cello wb marker pen", "10 FLAIR SWITCH ERASER 1PCS POUCH", "10 FLAIR SWITCH ERASER 1PCS POUCH bada", "10 natraj 621 pencil", "10 doms pencil 12 shades", "10 pen 100 wala marker"]) expect([text, read(text).map(({ type }) => type)]).toEqual([text, ["line"]]);
+  });
+});
+
+describe("rate, as the voice service hears it", () => {
+  const eraser = rows.find(([, , name]) => name === "DOMS E RACER ERASER");
+  const item = { id: eraser[0], name: eraser[2], unit: eraser[4], sell_price: eraser[5] };
+  test.each(["पाँच पीस रबर रेब तीन रुपये", "paanch pcs rubber reb teen rupaye", "5 pcs rubber rep ₹3", "5 pcs रबर रेप 3 रु", "5 pcs rubber reb rs 3", "5 pcs rubber rek rs.3"])("%s", (text) => {
+    expect(read(text)).toEqual([{ type: "line", text }]); // the words stay as they were heard
+    const row = draftLine(index, text);
+    expect(row).toMatchObject({ heard: text, qty: 5, unit: "pcs", unit_price: 3, rate_from: "said" });
+    expect(row.name).toMatch(/^(?:rubber|रबर)$/);
+    expect(chooseItem(row, item)).toMatchObject({ qty: 5, unit: "pcs", item_id: item.id, unit_price: 3, rate_from: "said" });
+  });
+  test("also as a correction", () => {
+    for (const text of ["रेब तीन रुपये", "rep ₹3"]) expect(read(text)).toEqual([{ type: "rate", unit_price: 3, text }]);
+  });
+  test("only before rupees, and never a colour or another word", () => {
+    for (const [text, name] of [["10 pencil reb 3", "pencil reb 3"], ["10 pencil reb 50 paise", "pencil reb"], ["10 pencil red 3 rupaye", "pencil red"], ["10 पेंसिल रेड तीन रुपये", "पेंसिल रेड"], ["10 chawla stock reg 40 rupaye", "chawla stock reg"], ["10 pencil kam 3 rupaye", "pencil kam"], ["10 pencil roll 3 rupaye", "pencil roll"]]) {
+      expect([text, parseLine(text).name]).toEqual([text, name]);
+    }
+  });
+  test("no word of the catalogue, nor a colour, a size, a unit or a total", () => {
+    const words = new Set(rows.flatMap(([, , name]) => name.split(/[^\p{L}\p{M}]+/u)).filter(Boolean));
+    expect(words.size).toBeGreaterThan(3000);
+    const others = "red रेड lal blue neela bada badi chhota mota patla rim ream रिम roll रोल ras rs रु रुपये rupaye total kul sab saikda reel".split(" ");
+    expect([...words, ...others].filter(isHeardRate)).toEqual([]);
+    // An item added later keeps its word too, however it is said.
+    expect(["rake", "रेक"].map(isHeardRate)).toEqual([true, true]);
+    buildIndex([{ id: 1, name: "Rake Marker", unit: "pc", sell_price: 5 }]);
+    expect(["rake", "रेक"].map(isHeardRate)).toEqual([false, false]);
   });
 });
 
