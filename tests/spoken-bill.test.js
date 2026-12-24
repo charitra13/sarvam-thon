@@ -431,6 +431,9 @@ describe("a spoken customer", () => {
         ["Sharma Paper House Belwa", sharma, []], ["Sharma Belwa Bazar", sharma, []], ["S.K. Traders", { id: 12, name: "SK Traders Gonda" }, []], ["Gyan Deep Books", { id: 13, name: "Gyandeep Books" }, []],
         // A word of the name that comes later than the name can have it is an item's.
         ["Verma drawing book", customers[0], ["drawing book"]], ["Sharma Paper House kajal white paper", sharma, ["kajal white paper"]], ["Sharma kajal white paper", sharma, ["kajal white paper"]], ["Verma Book Depot kajal and white", customers[0], ["kajal and white"]],
+        // Also when the town comes later, and the town's words in any order are theirs.
+        ["Verma Book Depot file rampur", { ...customers[0], address: "Near Old Post Office, Civil Lines, Rampur" }, ["file rampur"]], ["Verma file rampur", { ...customers[0], address: "Rampur" }, ["file rampur"]],
+        ["Verma Book Depot Rampur Civil Lines", { ...customers[0], address: "Near Old Post Office, Civil Lines, Rampur" }, []], ["Verma Book Depot Rampur kajal white", { ...customers[0], address: "Rampur" }, ["kajal white"]], ["Verma Rampur Book Depot", { ...customers[0], address: "Rampur" }, []],
         // Someone else than was heard: only the first word is surely the name.
         ["Geeta kajal white", customers[0], ["kajal white"]],
       ]) {
@@ -440,6 +443,22 @@ describe("a spoken customer", () => {
       // Chosen for no question, or before this one came up.
       expect(heard(chooseCustomer(kajal, customers[0], undefined))).toEqual([]);
     });
+  });
+
+  test("that is not clear either takes the place of an open question, whose other words are kept", () => {
+    const heard = (...clips) => (say(EMPTY, ...clips).draft.heard ?? []).map(({ text }) => text);
+    const { draft, changes } = say(EMPTY, "party Verma Book Depot kajal white", "party Gupta");
+    expect(draft).toMatchObject({ customer_id: null, heard_customer: { name: "Gupta" }, heard: [{ text: "kajal white" }] });
+    expect(changes.map(({ type }) => type)).toEqual(["ask_customer", "heard"]);
+    expect(say(draft, "pehla").draft).toMatchObject({ customer_id: 8, heard: [{ text: "kajal white" }] });
+    // Whichever of those offered has most of the words, and all of them when nobody was offered.
+    expect(heard("party Gupta stamp pad", "party Verma Kumar")).toEqual(["stamp pad"]);
+    expect(heard("party Zenith", "party Gupta")).toEqual(["Zenith"]);
+    expect(heard("party Gupta", "party Gupta")).toEqual([]);
+    // Three in one clip: every entry has a key of its own.
+    const many = say(EMPTY, "party Zenith, party Yellow Mart, party Gupta").draft.heard;
+    expect(many.map(({ text }) => text)).toEqual(["Zenith", "Yellow Mart"]);
+    expect(new Set(many.map(({ key }) => key)).size).toBe(2);
   });
 
   test("and a first line said in one breath do both", () => {
