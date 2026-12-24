@@ -44,6 +44,12 @@ describe("a tap", () => {
 const HOLD_ON = [["press", 0], ["opened", 100], ["recording", 120], ["tick", 300]];
 
 describe("a hold", () => {
+  test("that is full says so, unless nothing was recorded", () => {
+    const full = [...HOLD_ON, ["tick", 28_120]];
+    expect(play(...full, ["finished", 28_200, { empty: false }]).state).toEqual({ phase: "off", reason: "full" });
+    expect(play(...full, ["finished", 28_200, { empty: true }]).state).toEqual({ phase: "off", reason: "mic_lost" });
+  });
+
   test("records from the moment the microphone opens and adds one item on release", () => {
     expect(play(...HOLD_ON)).toMatchObject({ state: { phase: "holding", onAt: 120 }, commands: ["open", "record"] });
     const { state, commands } = play(...HOLD_ON, ["release", 2000], ["finished", 2040]);
