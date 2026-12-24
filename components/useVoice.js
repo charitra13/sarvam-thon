@@ -243,7 +243,12 @@ function createVoice({ latest, onView }) {
     close,
   };
 
-  const press = () => !latest.current.disabled && dispatch("press");
+  // Behind an open window F2 may only turn it off. A toast is a dialog too, but never `data-open`.
+  function press() {
+    const starts = step(state, { type: "press", at: Date.now() })[0].phase === "opening";
+    if (latest.current.disabled || (starts && document.querySelector('[role="dialog"][data-open]'))) return;
+    dispatch("press");
+  }
   const letGo = (more) => dispatch("release", more);
 
   return {
