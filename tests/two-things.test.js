@@ -2,8 +2,9 @@
 import { expect, test } from "bun:test";
 import { buildIndex, isLikeBrand, isProduct, saysOnly, tokens } from "../lib/catalog.js";
 import { addLineRow } from "../lib/draft.js";
+import { isMeasure, numbersIn, parseLine } from "../lib/line.js";
 import { draftLine } from "../lib/match.js";
-import { readSpoken } from "../lib/spoken.js";
+import { describedIn, readSpoken } from "../lib/spoken.js";
 import rows from "./fixtures/catalog.json";
 
 const index = buildIndex(rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name, category, unit, sell_price })));
@@ -54,6 +55,28 @@ test("a brand counts as a product, and no line with a count in between is sure",
   }));
   expect(wrong).toEqual([]);
   expect(said).toBeGreaterThan(600);
+}, 60000);
+
+test("nor after any other word the catalogue knows, when an item has all of it", () => {
+  const wrong = [];
+  const seen = new Set();
+  for (const { item, toks } of index.entries) {
+    const product = toks.findLast((t) => isProduct(index, t));
+    const words = toks.filter((t) => !t.num && t !== product && t.word.length > 2 && !isProduct(index, t) && !isLikeBrand(t));
+    if (!product || !words.length) continue;
+    for (const [n] of item.name.matchAll(/(?<![\d.])[1-9]\d?(?![\d.])/g)) {
+      const { word } = words[seen.size % words.length];
+      const [first, second] = seen.size % 4 ? [word, product.word] : [product.word, word];
+      const heard = `10 ${first} ${n} ${second}`;
+      // "10 pack 65 brush" is ten packets, "one" is a number, a colour is no thing and "12 inch" is a size.
+      if (seen.has(heard) || parseLine(heard).unit || numbersIn(first).length || describedIn(word).length || isMeasure(second)) continue;
+      seen.add(heard);
+      const row = draftLine(index, heard);
+      if (row.status === "sure" && !hasTogether(row.name, Number(n), second)) wrong.push([heard, row.name]);
+    }
+  }
+  expect(wrong).toEqual([]);
+  expect(seen.size).toBeGreaterThan(900);
 }, 60000);
 
 test("nor when some item of the brand has the number as its price, size or count", () => {

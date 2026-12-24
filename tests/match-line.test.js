@@ -382,6 +382,8 @@ describe("matchLine", () => {
     for (const heard of [
       "10 pen 25 marker rate 3", "10 cello 25 marker", "10 pen 25 cello", "10 cello pachees marker", "10 cello twenty-five marker", "दस सेलो पच्चीस मार्कर", "10 cello 25marker", "10 pen 25pcs marker", "10 doms 8 stick", "10 doms 20 marker", "10 shivalal 90 book",
       "10 camlin 200 brush", "10 sangam 500 ladger", "10 kangaro 1395 gum", "10 apsera 25 chalk", "10 natraj 12 scale",
+      // Not only after a brand on a list: after any word of the catalogue.
+      "10 frostron 10 pen", "10 kent 75 ballpen", "10 adhesive 20 tape", "10 stock 1 book", "10 drawing 50 ink", "10 long 55 notebook", "10 banker das pen", "10 pen 20 frostron",
     ]) {
       const { status, choices } = draftLine(index, heard);
       expect([heard, status]).not.toEqual([heard, "sure"]);
