@@ -314,7 +314,7 @@ describe("unsure", () => {
     "do", "दो", "ek", "teen", "haan do", "sau", "paanch wala", "nahi do", "नहीं दो।", "rate do", "रेट दो",
     // "Nahi" and something else corrects a line in a way only a person can apply.
     "nahi chahiye", "Nahi, sau rubber Doms", "नहीं, सौ रबर डोम्स", "nahi rate teen rupaye", "nahi do packet",
-    "nahi do darjan", "nahi 1,5", "नहीं, 1,5", "rate 2,50", "रेट ₹2,50", "nahi paanch wala", "nahi, sau sath", "nahi, dhai", "sau nahi do sau rubber", "सौ रबर, नहीं, दो सौ रबर",
+    "nahi do darjan", "nahi 1,5", "नहीं, 1,5", "rate 2,50", "रेट ₹2,50", "नहीं सौ रेट शून्य", "nahi 100 rate 2.555", "nahi 100 rate", "nahi sau zero wala", "nahi 100 ₹0", "nahi das, sau", "nahi das sau", "nahi paanch wala", "nahi, sau sath", "nahi, dhai", "sau nahi do sau rubber", "सौ रबर, नहीं, दो सौ रबर",
     "rate", "teen rupaye rate", "rate teen rupaye kar do", "rate teen rupaye, sau rubber", "rate teen wala", "rate zero", "rate 3 50", "bill", "bill do", "pehla sau", "hata do rubber",
     // Two quantities for one name.
     "Sau, do sau rubber", "सौ, पचास रबर", "sau aur pachaas rubber", "sau rubber, do sau", "sau do sau rubber",
