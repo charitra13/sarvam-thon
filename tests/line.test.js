@@ -436,6 +436,20 @@ describe("rupees and paise", () => {
     expect(parseLine(`100 natraj ${said} 621 pencil`)).toMatchObject({ name: "natraj 621 pencil", rate: null });
     expect(rateUnclear(`100 natraj 621 pencil ${said}`)).toBe(true);
   });
+  test("what is left of an amount leaves the rate empty", () => {
+    for (const said of ["rate 2 point", "rate point 5", "rate do point paanch sau", "2 rupaye aur 50 paise", "rate 2 rupaye 50", "₹2.50p", "do point do paanch rupaye", "2 point 5"]) {
+      const text = `100 natraj 621 pencil ${said}`;
+      expect([said, parseLine(text).rate, rateUnclear(text)]).toEqual([said, null, true]);
+    }
+  });
+  test("a point in an item's name, or in a size, is no amount", () => {
+    expect(parseLine("10 Houser Gold Point Pen rate do point paanch")).toMatchObject({ name: "Houser Gold Point Pen", rate: 2.5 });
+    expect(parseLine("10 RORITO FIBER POINT PEN 10/-")).toMatchObject({ name: "RORITO FIBER POINT PEN", printed_price: 10, rate: null });
+    expect(parseLine("10 pencil lead 0 point 7 mm")).toMatchObject({ name: "pencil lead 0.7 mm", rate: null });
+    expect([rateUnclear("10 pencil lead 0 point 7 mm"), rateUnclear("10 Houser Gold Point Pen")]).toEqual([false, false]);
+    expect(parseLine("100 pencil do point paanch wali")).toMatchObject({ name: "pencil", printed_price: 2.5, rate: null });
+    expect(parseLine("10 classmate copy 100ps")).toMatchObject({ rate: null, name: "classmate copy 100ps" });
+  });
   test("words between them stay", () => {
     expect(parseLine("100 pencil 2 rupaye kuch paise")).toMatchObject({ name: "pencil 2 rupaye kuch paise", rate: null });
     expect(parseLine("10 pen 2 rupaye 20 pencil 50 paise").name).toContain("20 pencil");
