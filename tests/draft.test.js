@@ -600,6 +600,31 @@ describe("a rate or unit left empty on purpose", () => {
     expect(pickRowItem(editRowRate(base, "3"), other)).toMatchObject({ unit_price: 3 });
   });
 
+  test("a saved rate goes when the unit no longer fits it, and comes back with the unit", () => {
+    const type = (row, ...keys) => keys.reduce((now, key) => editRowUnit(now, key), row);
+    const rate = ({ unit, unit_price, rate_from }) => [unit, unit_price, rate_from];
+    expect(rate(type(base, "", "b", "bo", "box"))).toEqual(["box", null, null]);
+    expect(rate(type(base, "p", "pc", "pcs"))).toEqual(["pcs", 2.76, "saved"]);
+    expect(rate(type(base, "p", "", "p", "pc"))).toEqual(["pc", 2.76, "saved"]);
+    expect(rate(type(base, "b", "box", "bo", "b", "", "p", "pi", "piece"))).toEqual(["piece", 2.76, "saved"]);
+    // Also when the page was opened again in between.
+    expect(rate(reload(type(base, "box")))).toEqual(["box", null, null]);
+    expect(rate(type(reload(type(base, "box")), "", "p", "pc"))).toEqual(["pc", 2.76, "saved"]);
+    expect(rate(type(reload(type(base, "")), "p", "pc"))).toEqual(["pc", 2.76, "saved"]);
+  });
+
+  test("a rate that was said, typed or emptied stays as it is when the unit changes", () => {
+    const box = editRowUnit(base, "box");
+    expect(editRowUnit({ ...base, unit_price: 3, rate_from: "said" }, "box")).toMatchObject({ unit_price: 3, rate_from: "said" });
+    expect(editRowUnit(editRowRate(box, "27"), "pc")).toMatchObject({ unit: "pc", unit_price: 27, rate_from: "said" });
+    expect(editRowUnit(editRowRate(editRowRate(box, "27"), ""), "pc")).toMatchObject({ unit_price: null, rate_from: null });
+    expect(editRowUnit(editRowRate(base, ""), "pcs")).toMatchObject({ unit_price: null, rate_from: null });
+    // Nor does it come back for another item, or for one that is on this bill only.
+    expect(editRowUnit(pickRowItem(box, { ...other, unit: "pkt" }), "pc")).toMatchObject({ item_id: 6, unit_price: null });
+    expect(editRowUnit(markRowOnce(box, "Loose pencils"), "pc")).toMatchObject({ item_id: null, unit_price: null });
+    expect(editRowUnit({ ...base, unit_price: null, rate_from: null }, "box")).toMatchObject({ unit_price: null, rate_from: null });
+  });
+
   test("said without a usable amount stays empty too, and a line nobody touched gets its saved rate", () => {
     const [said] = addLineRow(buildIndex([item, other]), [], "10 natraj 621 rate ₹0", "1");
     expect(said).toMatchObject({ item_id: 5, unit_price: null });
