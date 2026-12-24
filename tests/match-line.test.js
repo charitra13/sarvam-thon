@@ -224,12 +224,13 @@ describe("matchLine", () => {
       const { status, choices } = draftLine(learned(picture), phrase);
       expect([phrase, status]).toEqual([phrase, "ask"]);
       expect(choices.slice(0, 2).map((c) => c.id)).toEqual([picture, 1896]);
-      // Picking the 621 once settles it, whatever was picked before.
-      expect(draftLine(learned(picture, 1896), phrase)).toMatchObject({ status: "sure", item_id: 1896 });
+      expect(draftLine(learned(1896), phrase)).toMatchObject({ status: "sure", item_id: 1896 });
+      // Two picks that differ ask, also when only one of them could be remembered today.
+      expect(draftLine(learned(picture, 1896), phrase).status).toBe("ask");
     }
-    // No item has this number, so it is only the shop's own way of saying it.
+    // Also a number that no item has.
     const own = buildIndex(items, [{ alias: aliasKey("natraj 777 pencil"), item_id: picture }]);
-    expect(draftLine(own, "10 natraj 777 pencil")).toMatchObject({ status: "sure", item_id: picture });
+    expect(draftLine(own, "10 natraj 777 pencil").status).toBe("ask");
   });
 
   test("a number that begins an item's name is not added to the quantity", () => {
@@ -283,13 +284,13 @@ describe("matchLine", () => {
 
   test("a pick is not remembered against the price or the brand that was said", () => {
     const next = (heard, item_id) => draftLine(buildIndex(items, [{ alias: aliasKey(numbersInDigits(heard.replace(/^\S+ /, ""))), item_id }]), heard);
-    for (const [heard, item_id] of [["10 shivalal copy 25/-", 2048], ["दस शिवालाल कॉपी पच्चीस वाली", 2048], ["10 doms eraser 5/-", 1429], ["10 classmate copy 100pg", 2048], ["10 luxor pencil dark", 1896]]) {
+    for (const [heard, item_id] of [["10 shivalal copy 25/-", 2048], ["दस शिवालाल कॉपी पच्चीस वाली", 2048], ["10 doms eraser 5/-", 1429], ["10 classmate copy 100pg", 2048], ["10 luxor pencil dark", 1896], ["10 classmate notebook long", 1251]]) {
       expect([heard, rememberedName(index, { heard, item_id })]).toEqual([heard, null]);
       // Learned by an earlier version.
       expect([heard, next(heard, item_id).item_id]).not.toEqual([heard, item_id]);
     }
-    // The name has no "/-" price, or no brand, or the same ones.
-    for (const [heard, item_id] of [["10 rubber doms 5/-", 1436], ["10 shivalal copy 12/-", 2048], ["10 doms eraser 1/-", 1429], ["10 classmate notebook long", 1251], ["10 natraj pencil 2/-", 1896]]) {
+    // The name has no price, or the same one.
+    for (const [heard, item_id] of [["10 rubber doms 5/-", 1436], ["10 shivalal copy 12/-", 2048], ["10 doms eraser 1/-", 1429], ["10 natraj pencil 2/-", 1896]]) {
       expect([heard, rememberedName(index, { heard, item_id })]).not.toEqual([heard, null]);
     }
   });
@@ -299,7 +300,7 @@ describe("matchLine", () => {
     const id = (name) => items.find((item) => item.name === name).id;
     for (const [heard, name] of [
       ["10 fevicol sh 125 gram", "Fevicol SH 250gm  62+"], ["दस फेविकोल एसएच एक सौ पच्चीस ग्राम", "Fevicol SH 250gm  62+"], ["10 natraj scale 15 cm", "Natraj Scale 30cm   12/-"], ["10 fevicol sh 125gm", "Fevicol SH 250gm  62+"],
-      ["10 fevicol sh 1 kg", "Fevicol SH 250gm  62+"], ["दस फेविकोल एसएच एक किलो", "Fevicol SH 250gm  62+"], ["10 camlin marker ink 1 litre", "Camlin W/B Marker Ink 500 ML  900/-"], ["10 natraj scale 150 mm", "Natraj Scale 30cm   12/-"],
+      ["10 fevicol sh 1 kg", "Fevicol SH 250gm  62+"], ["10 fevicol sh one kg", "Fevicol SH 250gm  62+"], ["10 fevicol sh aadha kilo", "Fevicol SH 250gm  62+"], ["10 fevicol sh 200 page", "Fevicol SH 250gm  62+"], ["10 stationary tape 13x25", "STATIONARY TAPE  12 MTR (12X24) (Box)"], ["दस फेविकोल एसएच एक किलो", "Fevicol SH 250gm  62+"], ["10 camlin marker ink 1 litre", "Camlin W/B Marker Ink 500 ML  900/-"], ["10 natraj scale 150 mm", "Natraj Scale 30cm   12/-"],
       ["10 Parker frontier ST ST GT RB 900 wala", "PARKER FRONTIER ST ST GT RB MRP 750"], ["10 Doms MY 1st Pencil kit 5 wala", "DOMS MY 1ST PENCIL KIT RS.15"], ["10 fevicol sh 33 wala", "Fevicol SH 250gm  62+"], ["10 tape brown 250 wala", "TAPE 300@"],
       ["10 Montex Crown Ballpen Pouch", "Montex Crown Ballpen"], ["10 doms fusion pencil", "DOMS HELLO PENCIL"],
     ]) {
@@ -310,11 +311,11 @@ describe("matchLine", () => {
     const sized = buildIndex(["Fevicol Jar 1000gm", "Fevicol Jar 500gm", "Steel Scale 30cm", "Steel Scale 15cm", "Masking Tape 24mm"].map((name, i) => ({ id: i + 1, name, unit: "pc", sell_price: 100 + i })));
     for (const [heard, item_id, isKept] of [
       ["10 fevicol white jar 1 kg", 1, true], ["10 fevicol white jar 1 kg", 2, false], ["10 steel scale lamba 300 mm", 3, true], ["10 steel scale lamba 300 mm", 4, false],
-      ["10 masking tape brown 20 meter", 5, true], // its length, not its width
+      ["10 masking tape brown 20 meter", 5, false], ["10 masking tape brown 24 mm", 5, true],
     ]) expect([heard, item_id, rememberedName(sized, { heard, item_id }) !== null]).toEqual([heard, item_id, isKept]);
-    // The same size or price, another measure, or none in the name.
+    // The same size or price, or no price in the name.
     for (const [heard, name] of [
-      ["10 fevicol sh 250 gram wala dabba", "Fevicol SH 250gm  62+"], ["10 fevicol sh bada 62 wala", "Fevicol SH 250gm  62+"], ["10 fevicol sh 0.25 kg", "Fevicol SH 250gm  62+"], ["10 fevicol sh 200 page", "Fevicol SH 250gm  62+"], ["10 Parker frontier steel 750 wala", "PARKER FRONTIER ST ST GT RB MRP 750"], ["10 rubber doms 5/-", "Doms Recit 5 Eraser"],
+      ["10 fevicol sh 250 gram wali", "Fevicol SH 250gm  62+"], ["10 fevicol sh bada 62 wala", "Fevicol SH 250gm  62+"], ["10 fevicol sh 0.25 kg", "Fevicol SH 250gm  62+"], ["10 fevicol sh dhai sau gram", "Fevicol SH 250gm  62+"], ["10 Parker frontier steel 750 wala", "PARKER FRONTIER ST ST GT RB MRP 750"], ["10 rubber doms 5/-", "Doms Recit 5 Eraser"],
     ]) {
       expect([heard, rememberedName(index, { heard, item_id: id(name) })]).not.toEqual([heard, null]);
       expect([heard, next(heard, id(name))]).toMatchObject([heard, { status: "sure", item_id: id(name) }]);
@@ -338,16 +339,16 @@ describe("matchLine", () => {
       const { name } = parseLine(phrase);
       const learned = buildIndex(items, [{ alias: aliasKey(numbersInDigits(name)), item_id: picture }]);
       expect([phrase, draftLine(learned, phrase).status]).toEqual([phrase, "ask"]);
-      expect(rememberedName(index, { heard: phrase, item_id: 1896 })).not.toBeNull();
+      // The right one is, when the words read as one line. "Box" or "HB" could be another item.
+      expect([phrase, rememberedName(index, { heard: phrase, item_id: 1896 }) !== null]).toEqual([phrase, /number|नंबर|621$/.test(phrase) && !/picture/.test(phrase)]);
     }
     // "The 621 one" is said like a printed price.
     for (const heard of ["10 natraj 621 wali pencil", "दस नटराज छः सौ इक्कीस वाली पेंसिल"]) {
       expect(rememberedName(index, { heard, item_id: picture })).toBeNull();
       expect(draftLine(buildIndex(items, [{ alias: aliasKey("natraj pencil 621/-"), item_id: picture }]), heard).status).toBe("ask");
     }
-    // Another brand's 621, or a number no Natraj pencil has, is no reason to forget.
-    expect(rememberedName(index, { heard: "10 natraj 777 pencil box", item_id: picture })).toBe("natraj 777 pensil boks");
-    expect(rememberedName(index, { heard: "10 apsara 621 pencil", item_id: 1890 })).toBe("apsara 621 pensil");
+    // However the number is written, and also one that no item has.
+    for (const heard of ["10 natraj pencil no621", "10 natraj pencil 621HB", "दस नटराज पेंसिल छह दो एक", "10 natraj 777 pencil box"]) expect([heard, rememberedName(index, { heard, item_id: picture })]).toEqual([heard, null]);
   });
 
   test("a number said in words finds the item that has it in digits, and stays out of the quantity and the rate", () => {
@@ -386,9 +387,10 @@ describe("matchLine", () => {
 
   test("a pick is remembered whether its number was said in words or typed in digits", () => {
     const learn = (heard, item_id) => buildIndex(items, [{ alias: rememberedName(index, { heard, item_id }), item_id }]);
-    const [words, digits] = ["दस नटराज सात सौ सतहत्तर पेंसिल", "10 natraj 777 pencil"];
+    const [words, digits] = ["दस नटराज पेंसिल नंबर छः सौ इक्कीस", "10 नटराज पेंसिल नंबर 621"];
     for (const heard of [words, digits]) {
-      for (const phrase of [words, digits]) expect(draftLine(learn(heard, 1897), phrase)).toMatchObject({ status: "sure", item_id: 1897 });
+      expect(draftLine(index, heard).status).toBe("ask");
+      for (const phrase of [words, digits]) expect(draftLine(learn(heard, 1896), phrase)).toMatchObject({ status: "sure", item_id: 1896 });
     }
     // And never for another item's number, however it was said.
     expect(rememberedName(index, { heard: "दस नटराज छः सौ इक्कीस पेंसिल", item_id: 1897 })).toBeNull();

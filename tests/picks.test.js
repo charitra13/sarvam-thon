@@ -1,0 +1,65 @@
+// What may be remembered of a person's picks, on every item of the shop's list and not on examples.
+import { expect, test } from "bun:test";
+import { aliasKey, buildIndex } from "../lib/catalog.js";
+import { numbersInDigits, parseLine } from "../lib/line.js";
+import { draftLine, rememberedName } from "../lib/match.js";
+import rows from "./fixtures/catalog.json";
+
+const items = rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name: name.replace(/\s+/g, " ").trim(), category, unit, sell_price }));
+const index = buildIndex(items);
+const WORDS = "zero ek do teen char paanch chhah saat aath nau das gyarah barah terah chaudah pandrah solah satrah atharah unnis bees ikkis bais teis chaubis pachis chhabbis sattais atthais untis tees ikattis battis taintis chauntis paintis chhattis saintis adtis untalis chalis".split(" ");
+const BRANDS = { Doms: "doms", Natraj: "natraj", Apsara: "apsara", Camlin: "camlin", Cello: "cello", Reynolds: "reynolds", Linc: "linc", Classmate: "classmate", Luxor: "luxor", नटराज: "natraj", क्लासमेट: "classmate", डोम्स: "doms" };
+const kept = (heard, item) => rememberedName(index, { heard, item_id: item.id }) !== null;
+
+test("never with any number of the name changed", () => {
+  const wrong = [];
+  let said = 0;
+  for (const item of items) {
+    for (const { 0: text, index: at } of item.name.matchAll(/\d+/g)) {
+      const rest = (number) => `10 ${item.name.slice(0, at)}${number}${item.name.slice(at + text.length)}`;
+      const other = Number(text) + 1;
+      for (const heard of [rest(other), ...(other <= 40 ? [rest(` ${WORDS[other]} `)] : [])]) {
+        if (parseLine(heard).rate === other) continue; // "@226" is the line's own rate
+        said += 1;
+        if (kept(heard, item)) wrong.push([heard, item.name]);
+      }
+    }
+  }
+  expect(said).toBeGreaterThan(6000);
+  expect(wrong).toEqual([]);
+}, 60000);
+
+test("never with another brand", () => {
+  const wrong = [];
+  let said = 0;
+  for (const item of items) {
+    const brand = /\b(?:doms|natraj|elkos|shivalal|apsara|linc|camlin|cello|reynolds|pentel|paras|hauser|flair|sangam|unomax|chawla|premier|luxor|montex|kangaro|rorito|classmate|fevicol|ganpati|goldex)\b/i.exec(item.name)?.[0];
+    if (!brand) continue;
+    for (const [other, inLatin] of Object.entries(BRANDS)) {
+      const heard = `10 ${item.name.replace(brand, other)}`;
+      if (item.name.toLowerCase().includes(inLatin)) continue;
+      said += 1;
+      if (kept(heard, item)) wrong.push([heard, item.name]);
+    }
+  }
+  expect(said).toBeGreaterThan(4000);
+  expect(wrong).toEqual([]);
+}, 60000);
+
+test("a stored pick never makes one sure row of two items", () => {
+  const wrong = [];
+  const some = items.filter((_, i) => i % 13 === 0);
+  for (let i = 0; i < 300; i++) {
+    const [first, second] = [some[i], some[(i * 7 + 3) % some.length]];
+    for (const heard of [`10 ${first.name} ${second.name}`, `10 ${first.name} 20 ${second.name}`, `ten ${first.name} twenty ${second.name}`, `das ${first.name} bees pcs ${second.name}`]) {
+      // As if it had been stored, whatever `rememberedName` says.
+      const { name, printed_price } = parseLine(heard);
+      const alias = aliasKey(`${numbersInDigits(name)}${printed_price === null ? "" : ` ${printed_price}/-`}`);
+      for (const { id } of [first, second]) {
+        if (rememberedName(index, { heard, item_id: id }) !== null) wrong.push([heard, id, "stored"]);
+        if (draftLine({ ...index, aliases: new Map([[alias, new Set([id])]]) }, heard).status === "sure") wrong.push([heard, id]);
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+}, 60000);

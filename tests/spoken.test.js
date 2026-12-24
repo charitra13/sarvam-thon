@@ -513,7 +513,7 @@ describe("words at the end that only describe the item", () => {
   // The number counts a second thing.
   test.each([
     "10 doms pen lal 5 neela", "10 linc pen blue 5 black", "10 fevicol chhota 5 bada", "10 fevicol 5 badi wali", "10 Stationary Tape 12 badi wali", "10 doms pencil 5 bada", "10 doms pencil paanch bada", "10 linc pen 5 pcs blue", "10 Natraj Snappy ballpen 5 lal", "10 Camlin Fragrant Glue Dispenser 40pcs 5/- 5 bada", "10 Chawla Register 5 bada", "10 Sangam Crown Register 4 No 5 bada", "10 A4 rim 80 gsm 5 75 gsm", "10 A4 rim 80 gsm 75 gsm", "10 natraj 621 pencil 5 bada rubber",
-    "10 doms pencil 12 kainchi", "10 pen 200 page copy", "10 doms pencil 200 page diary", "10 pencil 5 kg kainchi", "10 doms pencil rate 5 rupaye 200 page copy",
+    "10 pariksha vani natraj sharpner 621 3A", "10 doms pencil 12 kainchi", "10 pen 200 page copy", "10 doms pencil 200 page diary", "10 pencil 5 kg kainchi", "10 doms pencil rate 5 rupaye 200 page copy",
   ])("%s: not one row", (text) => {
     expect(read(text)).toEqual([{ type: "unsure", text }]);
   });

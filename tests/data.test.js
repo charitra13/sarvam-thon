@@ -520,7 +520,8 @@ if (!testUrl) {
       await save(1, [line(picture, "10 natraj 621 pencil"), line(picture, "सौ नटराज 621 पेंसिल")]);
       expect(await data.listAliases()).toEqual(before);
       await save(2, [line(coded, "10 natraj 621 pencil"), line(picture, "10 natraj 777 pencil")]);
-      expect((await data.listAliases()).slice(before.length).map(({ item_id }) => item_id).toSorted()).toEqual([picture.id, coded.id]);
+      // 777 is in no name, so it says nothing about this one either.
+      expect((await data.listAliases()).slice(before.length).map(({ item_id }) => item_id)).toEqual([coded.id]);
     });
 
     test("words too general to mean one item are not remembered", async () => {
