@@ -37,7 +37,7 @@ function TopList({ title, when, rows, className }) {
           {rows.map(({ key, href, name, note, total }) => (
             <li key={key} className="border-b border-dashed py-2.5 last:border-0">
               <div className="flex items-baseline justify-between gap-4">
-                <Link href={href} className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline max-md:-my-1 max-md:py-3">{name}</Link>
+                <Link href={href} prefetch={false} className="min-w-0 font-medium wrap-anywhere underline-offset-4 hover:underline max-md:-my-1 max-md:py-3">{name}</Link>
                 <Money value={total} align className="font-medium tabular-nums" />
               </div>
               <p className="text-xs text-muted-foreground">{note}</p>
