@@ -151,7 +151,7 @@ describe("commands", () => {
     ["Party Gupta 99 Store", { type: "customer", name: "Gupta 99 Store" }],
     ["Party Shri Ram aur Sons", { type: "customer", name: "Shri Ram aur Sons" }],
     ["Party M/s. 4 Star Pencil Traders", { type: "customer", name: "M/s. 4 Star Pencil Traders" }],
-    ["पार्टी तीन मूर्ति स्टोर, नं. 2 बाज़ार", { type: "customer", name: "तीन मूर्ति स्टोर, नं. 2 बाज़ार" }],
+    ["पार्टी तीन मूर्ति स्टोर नं. 2 बाज़ार", { type: "customer", name: "तीन मूर्ति स्टोर नं. 2 बाज़ार" }],
   ])("%s", (text, action) => {
     expect(read(text)).toEqual([{ ...action, text }]);
   });
@@ -173,7 +173,6 @@ describe("two lines in one breath", () => {
   });
 
   test.each([
-    ["sau rubber aur pencil", 100, "rubber aur pencil"],
     ["10 DRAWING BOOK (WHITE), 16 Pages 503", 10, "DRAWING BOOK (WHITE) 16 Pages 503"],
     ["10 KAVYA ALEKHAN KALA 11, 12", 10, "KAVYA ALEKHAN KALA 11 12"],
     ["दस DRAWING BOOK (WHITE), सोलह Pages पांच सौ तीन", 10, "DRAWING BOOK (WHITE) सोलह Pages पांच सौ तीन"],
@@ -263,12 +262,68 @@ describe("a pause between two parts wins over reading the clip as one", () => {
   });
 });
 
-// Every pair is compared with its two parts read alone. A clip may give the same, or ask, but never puts
-// anything on the bill that neither part would.
+// Two parts said 300 to 850 ms apart, as the voice service wrote them. It usually leaves out the pause.
+describe("two things in one clip without a pause mark", () => {
+  const ask = (qty, name, rate = null) => ["ask", qty, name, rate];
+  test.each([
+    ["दस डोम्स रेसेट पाँच पीस रबर रेब तीन रुपये।", [["sure", 10, "Doms Recit 5 Eraser", 6.12], ask(5, "रबर रेब", 3)]],
+    ["दस डोम्स रेसेट पाँच पीस रबर रेब तीन रुपये", [["sure", 10, "Doms Recit 5 Eraser", 6.12], ask(5, "रबर रेब", 3)]],
+    ["बीस नटराज पेंसिल, दस सेलोपेन।", [ask(20, "नटराज पेंसिल"), ask(10, "सेलोपेन")]],
+    ["सो क्लासमेट कॉपी पचास हेवेकोल।", [["unsure"]]],
+    ["दो दर्जन कैमलिन स्केच पेन तीन पैकेट डोम्स पेंसिल", [ask(24, "कैमलिन स्केच पेन"), ask(3, "डोम्स पेंसिल")]],
+    ["पार्टी वर्मा बुथ डिपो सो नटराज पेंसिल", [["customer", "वर्मा बुथ डिपो"], ["unsure"]]],
+    ["पार्टी वर्मा बुथ डिपो। सो नटराज पेंसिल।", [["customer", "वर्मा बुथ डिपो"], ["unsure"]]],
+    // 20 rupees and ten rubbers, or 20.10.
+    ["पच्चीस लक्सर मार्कर रेट बीस रुपये दस अप्सरा रबर", [["unsure"]]],
+    ["पच्चीस लक्सर मार्कर रेट बीस रुपये। दस अप्सरा रबर।", [ask(25, "लक्सर मार्कर", 20), ask(10, "अप्सरा रबर")]],
+  ])("%s", (text, expected) => {
+    expect(rowsOf(text)).toEqual(expected);
+  });
+
+  test("signs of a second thing are never one question", () => {
+    for (const text of [
+      "das natraj pencil bees cello pen", "sau classmate copy pachaas hevekol", "sau classmate copy pachaas pcs", "do darjan camlin sketch pen kainchi 10 pcs", "kainchi 10 pcs kainchi 10 pcs", // a second quantity
+      "das natraj pencil rate teen rupaye doms rubber", "das natraj pencil ₹3 doms rubber", "sau rubber Doms paanch wala natraj pencil", // a rate or price between two names
+      "das natraj pencil doms rubber", "sau rubber natraj pencil", "sau rubber aur pencil", "natraj pencil 621 doms fusion pencil", // two items
+      "party Verma natraj pencil", "party Mohan Das rubber", "पार्टी मोहन नटराज पेंसिल", // an item in the customer's name
+    ]) expect(read(text)).toEqual([{ type: "unsure", text }]);
+    // The second number is a pack inside the second item's name, so the cut is not there.
+    expect(read("sau Camlin Office Hilighter paanch Click Tron Rt Ballpen (30 Pcs Display) rate 3")).toMatchObject([{ type: "unsure" }]);
+    // A name doesn't end in "No", have a brand and a number or a long code in it, or go on after "School" as a book does.
+    for (const text of ["party Ram H.B Nanda No", "party Ram Secondary School Mathematics - 10th", "party Sharma Houser Q -10", "पार्टी मोहन दास Nd12079 Maths 12th"]) expect(read(text)).toEqual([{ type: "unsure", text }]);
+    expect(read("party Verma Book Depot Nd12079 Maths 12th")).toMatchObject([{ type: "customer", name: "Verma Book Depot" }, { type: "line", text: "Nd12079 Maths 12th" }]);
+    expect(rowsOf("party Verma Book Depot natraj pencil 621")).toEqual([["customer", "Verma Book Depot"], ["sure", null, "Natraj Pencil 621", 2.76]]);
+    expect(rowsOf("sau rubber Doms paanch wala do packet natraj pencil")).toEqual([ask(100, "rubber Doms 5/-"), ask(2, "natraj pencil")]);
+    expect(rowsOf("sau natraj pencil rate 3 rupaye do sau rubber Doms")).toEqual([ask(100, "natraj pencil", 3), ask(200, "rubber Doms")]);
+  });
+
+  test("what follows a pause after the customer is never part of the name", () => {
+    for (const [text, name, rest] of [
+      ["party Verma Book Depot, hevekol", "Verma Book Depot", "hevekol"], ["party Verma, do sau", "Verma", "do sau"], ["पार्टी वर्मा बुक डिपो। नटराज पेंसिल", "वर्मा बुक डिपो", "नटराज पेंसिल"],
+    ]) expect(read(text)).toEqual([{ type: "customer", name, text: text.split(/[,।]/)[0] }, { type: "unsure", text: rest }]);
+    expect(rowsOf("party Verma, Rampur, das kainchi")).toEqual([["customer", "Verma"], ["unsure"], ["none", 10, "kainchi", null]]);
+    // Unless it goes on as a shop's name does.
+    expect(read("party Verma, Book Depot")).toEqual([{ type: "customer", name: "Verma, Book Depot", text: "party Verma, Book Depot" }]);
+  });
+
+  test("one item with a number, or a word nobody knows, stays one line", () => {
+    for (const text of [
+      "das natraj 621 pencil", "दस नटराज छः सौ इक्कीस पेंसिल", "10 doms pencil 12 shades", "sau paper weight No. 150 bada", "das doms eraser purple", "pachaas Cello pen", "50 classmate notebook",
+      "10 kangaro white glue", "10 Premier 3 yard tape bada", "das natraj pencil do rupaye pachaas", "das natraj pencil rate 2,50", "10 chirag slate pencil blue", "दस कैमलिन स्केच पेन", "das Paras EVR Ballpen pachaas pcs jar", "10 natraj rate 3 pencil", "sau rubber paanch wala Doms", "दस Subodh All in One छह", "das rubber eraser doms",
+    ]) expect(read(text)).toEqual([{ type: "line", text }]);
+    for (const name of ["Star Pencil Traders", "Natraj Book Depot", "Sharma Paper House", "Gupta Book Depot Belwa Bazar", "Camlin Pen Corner"]) {
+      expect(read(`party ${name}`)).toEqual([{ type: "customer", name, text: `party ${name}` }]);
+    }
+  });
+});
+
+// Every pair is compared with its two parts read alone. A clip may give the same, or be heard and not used. It
+// never puts anything on the bill that neither part would, and never makes one question out of two parts.
 describe("two parts in one clip read as they do alone, or ask", () => {
   const LINES = [
     "sau rubber Doms", "दस डोम्स रेसिट", "पाँच पीस रबर रेट तीन रुपये", "do sau natraj pencil chhe sau ikkis", "नटराज पेंसिल छः सौ इक्कीस", "10 8628 sketch book @2 पचास",
     "do darjan DORI rate do pachaas", "Shivalal long notebook 5 rupaye", "das Lac Stick chapda", "सौ बहत्तर DUSTER JOHNY", "bees PRACTICAL PHYSICS, 144 Pages 622 rate 40", "kainchi 10 pcs",
+    "दस डोम्स रेसेट", "दो दर्जन कैमलिन स्केच पेन", "तीन पैकेट डोम्स पेंसिल", "पच्चीस लक्सर मार्कर रेट बीस रुपये", "दस अप्सरा रबर",
   ];
   const NAMES = ["Mohan", "Mohan Das", "Ram Sau", "Hira Lakh", "Kishan Nau", "Do Bhai Stores", "Gupta 99 Store", "Sector 14 Book Depot", "24 Seven Stationers", "मोहन दस", "वर्मा बुक डिपो"];
   const customers = NAMES.map((name, i) => ({ id: i + 1, name }));
@@ -286,6 +341,7 @@ describe("two parts in one clip read as they do alone, or ask", () => {
   const isOpen = (r) => r.type === "unsure" || r.customer === null || (r.type === "line" && (r.status !== "sure" || r.qty === null || r.unit_price === null));
   const isSaid = (r, alone) => r.type === "unsure" || r.customer === null || alone.some((x) => same(x, r)
     || (isOpen(r) && r.type === "line" && (r.qty === null || x.qty === r.qty) && (r.unit_price === null || x.unit_price === r.unit_price)));
+  const isLost = (clip, parts) => !same(clip, parts) && !(clip.some(isOpen) && clip.every((r) => isSaid(r, parts)) && (clip.length >= parts.length || clip.some((r) => r.type === "unsure")));
 
   const pairs = {
     "line and line": LINES.flatMap((a) => LINES.map((b) => [a, b])),
@@ -299,17 +355,18 @@ describe("two parts in one clip read as they do alone, or ask", () => {
     list.forEach(([a, b], i) => {
       const text = `${a}${PAUSES[i % PAUSES.length]}${b}`;
       const [clip, parts] = [outcome(text), [...alone.get(a), ...alone.get(b)]];
-      if (!same(clip, parts) && !(clip.some(isOpen) && clip.every((r) => isSaid(r, parts)))) silent.push([text, clip, parts]);
+      if (isLost(clip, parts)) silent.push([text, clip, parts]);
     });
     expect(silent).toEqual([]);
   }, 60000);
 
-  test("a customer and a line without a pause", () => {
+  test.each([["two lines", LINES], ["a customer and a line", NAMES.map(party)]])("%s without a pause mark", (_, firsts) => {
     const silent = [];
-    for (const name of NAMES) for (const line of LINES) {
-      const text = `${party(name)} ${line}`;
-      const [clip, parts] = [outcome(text), [...outcome(party(name)), ...outcome(line)]];
-      if (!same(clip, parts) && !(clip.some(isOpen) && clip.every((r) => isSaid(r, parts)))) silent.push([text, clip, parts]);
+    // Kainchi is in no item's name. With one quantity for both, it could as well be a misheard word of the first.
+    for (const first of firsts) for (const line of LINES.filter((line) => line !== "kainchi 10 pcs")) {
+      const text = `${first} ${line}`;
+      const [clip, parts] = [outcome(text), [...outcome(first), ...outcome(line)]];
+      if (isLost(clip, parts)) silent.push([text, clip, parts]);
     }
     expect(silent).toEqual([]);
   }, 60000);
@@ -323,7 +380,6 @@ describe("the first line said in one breath with the customer", () => {
     ["party Verma Book Depot sau rubber Doms", "Verma Book Depot", "sau rubber Doms"],
     ["Haan party Verma Book Depot dhai sau rubber Doms paanch wala likh do", "Verma Book Depot", "dhai sau rubber Doms paanch wala"],
     ["party Verma aur das kainchi", "Verma", "das kainchi"],
-    ["party Verma, Rampur, das kainchi", "Verma, Rampur", "das kainchi"],
     ["party Verma Book Depot, kainchi 10 pcs", "Verma Book Depot", "kainchi 10 pcs"],
     ["party Verma Book Depot paanch wala rubber Doms", "Verma Book Depot", "paanch wala rubber Doms"],
     ["party Verma Book Depot das school register", "Verma Book Depot", "das school register"],
