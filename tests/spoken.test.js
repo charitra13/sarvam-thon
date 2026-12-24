@@ -285,7 +285,12 @@ describe("two things in one clip without a pause mark", () => {
       "das natraj pencil bees cello pen", "sau classmate copy pachaas hevekol", "sau classmate copy pachaas pcs", "do darjan camlin sketch pen kainchi 10 pcs", "kainchi 10 pcs kainchi 10 pcs", // a second quantity
       "das natraj pencil rate teen rupaye doms rubber", "das natraj pencil ₹3 doms rubber", "sau rubber Doms paanch wala natraj pencil", // a rate or price between two names
       "das natraj pencil doms rubber", "sau rubber natraj pencil", "sau rubber aur pencil", "natraj pencil 621 doms fusion pencil", // two items
-      "party Verma natraj pencil", "party Mohan Das rubber", "पार्टी मोहन नटराज पेंसिल", // an item in the customer's name
+      "bees packet Half Cashbook No Premier white board", "do darjan Cashbook Premier white board", "paanch pcs Camlin Premium Sketch Iberry Sheet 5 rupaye", // the same, sharing words
+      "Four Flap File 100 pcs paanch pcs doms rubber", "sau Hard Bond Register No 2 Pkt Notebook 15+", "do sau Flair Play 0.7mm Hexa Ballpen 20 pcs box rate 3", // numbers of the names
+      "paanch natraj pencil rate zero 20409 Single Rules B5-300", "premier synthetic glue 100ml tape teen sau wala", "tape teen sau wala aman colour strokes 100 pcs", // a rate or price in between
+      "sau Kool Fusion nau sau do darjan doms rubber", "dhai sau B B Sasya Easy Notes English 80/- rate 3", // 902 dozen, or 900 and 2
+      "dhai sau Khavru Copy No Notebook No 400 pg", "sau doms coloured chalk rate 3। (210 No) 10x14 @2.50", "do sau 72 duster johny (210 No) 10x14 @2.50",
+      "party Sharma sau Lucent Navodaya Vidyalaya", "पार्टी मोहन दास tape 12mm 90mtr", "party Verma natraj pencil", "party Mohan Das rubber", "पार्टी मोहन नटराज पेंसिल", // an item in the customer's name
     ]) expect(read(text)).toEqual([{ type: "unsure", text }]);
     // The second number is a pack inside the second item's name, so the cut is not there.
     expect(read("sau Camlin Office Hilighter paanch Click Tron Rt Ballpen (30 Pcs Display) rate 3")).toMatchObject([{ type: "unsure" }]);
@@ -302,8 +307,9 @@ describe("two things in one clip without a pause mark", () => {
       ["party Verma Book Depot, hevekol", "Verma Book Depot", "hevekol"], ["party Verma, do sau", "Verma", "do sau"], ["पार्टी वर्मा बुक डिपो। नटराज पेंसिल", "वर्मा बुक डिपो", "नटराज पेंसिल"],
     ]) expect(read(text)).toEqual([{ type: "customer", name, text: text.split(/[,।]/)[0] }, { type: "unsure", text: rest }]);
     expect(rowsOf("party Verma, Rampur, das kainchi")).toEqual([["customer", "Verma"], ["unsure"], ["none", 10, "kainchi", null]]);
-    // Unless it goes on as a shop's name does.
-    expect(read("party Verma, Book Depot")).toEqual([{ type: "customer", name: "Verma, Book Depot", text: "party Verma, Book Depot" }]);
+    // Not even when it goes on as a shop's or a school's name does.
+    expect(rowsOf("party Verma, Book Depot")).toEqual([["customer", "Verma"], ["unsure"]]);
+    expect(rowsOf("party Mohan। sau Lucent Navodaya Vidyalaya")).toEqual([["customer", "Mohan"], ["sure", 100, "Lucent Navidaya Vidyalaya", 274.05]]);
   });
 
   test("one item with a number, or a word nobody knows, stays one line", () => {
