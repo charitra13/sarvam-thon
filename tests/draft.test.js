@@ -200,7 +200,7 @@ describe("row helpers", () => {
     expect(editRowUnit(sureRow, " box ").unit).toBe("box");
     expect(editRowUnit(sureRow, "  ").unit).toBeNull();
 
-    const clearedRate = editRowRate({ ...sureRow, heard: "sau natraj pencil" }, "");
+    const clearedRate = editRowRate(sureRow, "");
     expect(pickRowItem(clearedRate, jar)).toMatchObject({
       key: "k2",
       qty: 100,
@@ -208,8 +208,6 @@ describe("row helpers", () => {
       unit_price: 150,
       rate_from: "saved",
     });
-    // The 621 that was said is not in this item's name, and may have been part of a price.
-    expect(pickRowItem(sureRow, jar)).toMatchObject({ item_id: 1438, unit_price: null, rate_from: null });
 
     const zeroRate = editRowRate(askRow, "0");
     expect(pickRowItem(zeroRate, jar)).toMatchObject({
@@ -596,8 +594,7 @@ describe("a rate or unit left empty on purpose", () => {
     const emptied = editRowRate({ ...base, item_id: null, status: "ask", unit_price: null, rate_from: null }, "2.555");
     expect(pickRowItem(emptied, other)).toMatchObject({ item_id: 6, unit_price: null, rate_from: null });
     expect(reload(pickRowItem(emptied, other))).toMatchObject({ item_id: 6, unit_price: null });
-    expect(pickRowItem(editRowRate({ ...base, heard: "10 natraj" }, ""), other)).toMatchObject({ unit_price: 6.12, rate_from: "saved" });
-    expect(pickRowItem(editRowRate(base, ""), other)).toMatchObject({ unit_price: null });
+    expect(pickRowItem(editRowRate(base, ""), other)).toMatchObject({ unit_price: 6.12, rate_from: "saved" });
     const given = editRowRate(pickRowItem(emptied, other), "3");
     expect(reload(given)).toMatchObject({ unit_price: 3, rate_from: "said" });
     expect(pickRowItem(editRowRate(base, "3"), other)).toMatchObject({ unit_price: 3 });
@@ -656,6 +653,30 @@ describe("a rate or unit left empty on purpose", () => {
     expect(editRowUnit(pickRowItem(box, { ...other, unit: "pkt" }), "pc")).toMatchObject({ item_id: 6, unit_price: null });
     expect(editRowUnit(markRowOnce(box, "Loose pencils"), "pc")).toMatchObject({ item_id: null, unit_price: null });
     expect(editRowUnit({ ...base, unit_price: null, rate_from: null }, "box")).toMatchObject({ unit_price: null, rate_from: null });
+  });
+
+  test("another item gets a rate when the old one's name accounts for what was said, by whichever way it comes", () => {
+    const sold = [item, other, { id: 7, name: "Apsara Pencil", unit: "box", sell_price: 50 }, { id: 8, name: "Doms Recit 5 Eraser", unit: "pc", sell_price: 7 }];
+    const lists = { itemsById: new Map(sold.map((each) => [each.id, each])), index: buildIndex(sold), customersById: new Map(), defaultDate: "2026-12-23" };
+    const again = (row) => restoreDraft(serializeDraft({ save_key: "550e8400-e29b-41d4-a716-446655440000", customer_id: null, invoice_no: "", invoice_date: "2026-12-22", from_bill: null, rows: [row] }), lists).rows[0];
+    const [, eraser, box, five] = sold;
+    const rates = (said, ...picks) => {
+      const [line] = addLineRow(lists.index, [], said, "1");
+      const steps = (keep) => picks.reduce((rows, pick) => [...rows, keep(pick === null ? markRowOnce(rows.at(-1), "Loose") : pickRowItem(rows.at(-1), pick))], [keep(line)]).map(({ unit_price }) => unit_price);
+      expect(steps(again)).toEqual(steps((row) => row));
+      return steps((row) => row);
+    };
+    expect(rates("10 natraj 621", eraser, box, eraser)).toEqual([2.76, 6.12, 50, 6.12]);
+    expect(rates("10 natraj 621 rate 3", eraser, box, item)).toEqual([3, 3, 3, 3]);
+    // Also with an item in between that was for this bill only.
+    expect(rates("10 natraj 621", null, eraser)).toEqual([2.76, null, 6.12]);
+    // "Piece" was the first one's unit, not a word of its name. A box has no price of a piece.
+    expect(rates("10 natraj 621 3 rupaye piece", box, eraser)).toEqual([3, null, 3]);
+    // One name has to account for all of it, and a 5 that was unclear at first may be the price, whatever was picked by mistake.
+    expect(rates("10 natraj 621 5", item, five, item, eraser)).toEqual([null, null, null, null, null]);
+    expect(rates("10 apsara pencil 5", box, five, box)).toEqual([null, null, 7, null]);
+    // Before a line has an item its name is only what was said.
+    expect(rates("10 zed 77", eraser)).toEqual([null, null]);
   });
 
   test("said without a usable amount stays empty too, and a line nobody touched gets its saved rate", () => {

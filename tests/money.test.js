@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { buildIndex } from "../lib/catalog.js";
 import { addLineRow, pickRowItem, restoreDraft, serializeDraft } from "../lib/draft.js";
 import { parseLine } from "../lib/line.js";
+import { unitCompatible } from "../lib/match.js";
 import rows from "./fixtures/catalog.json";
 
 const pencil = { id: 1, name: "Natraj Pencil 621", unit: "pc", sell_price: 2.76 };
@@ -146,6 +147,40 @@ test("a rate said clearly stays, for nearly every item", () => {
   });
   expect(wrong).toEqual([]);
   expect(exact / all).toBeGreaterThan(0.97);
+}, 60000);
+
+const EVERY = 7; // 1 takes half a minute
+test("what an item's name accounts for stays so when the line gets another item, and a stray number still leaves the rate empty", () => {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const context = { itemsById: byId, index, customersById: new Map(), defaultDate: "2026-12-24" };
+  const reopen = (row) => restoreDraft(serializeDraft({ save_key: "550e8400-e29b-41d4-a716-446655440000", customer_id: null, invoice_no: "", invoice_date: "2026-12-24", from_bill: null, rows: [row] }), context).rows[0];
+  const wrong = [];
+  const counts = { said: 0, saved: 0, stray: 0 };
+  let empty = 0;
+  items.forEach((item, i) => {
+    if (i % EVERY) return;
+    const others = [items[(i * 7 + 13) % items.length], items[(i * 11 + 29) % items.length], item];
+    const lines = { said: `10 ${item.name} ${i % 2 ? "rate 40" : "40 rupaye"}`, saved: `10 ${item.name}`, stray: `12 ${item.name} ${LEFT[i % LEFT.length]}` };
+    for (const [kind, heard] of Object.entries(lines)) {
+      const { qty, unit, rate, name } = parseLine(heard);
+      let live = pickRowItem({ key: "k", heard, qty, unit, item_id: null, name, unit_price: rate, rate_from: rate === null ? null : "said", status: "ask", choices: [] }, item);
+      let saved = reopen(live);
+      // Not the few names that hold a price or that extra number themselves.
+      if ({ said: live.unit_price !== 40, saved: live.rate_from !== "saved", stray: live.unit_price !== null }[kind]) continue;
+      for (const next of others) {
+        [live, saved] = [pickRowItem(live, next), reopen(pickRowItem(saved, next))];
+        const own = unitCompatible(unit, next.unit) && next.sell_price > 0 ? next.sell_price : null;
+        // What the first item didn't account for is as unclear as if the line never had one.
+        const want = { said: 40, saved: own }[kind] ?? (kind === "stray" ? rateAfterPick(heard, next) : null);
+        counts[kind] += 1;
+        if (want === null) empty += kind === "stray";
+        if (live.unit_price !== want || saved.unit_price !== want) wrong.push([heard, next.name, want, live.unit_price, saved.unit_price]);
+      }
+    }
+  });
+  expect(wrong).toEqual([]);
+  for (const count of Object.values(counts)) expect(count).toBeGreaterThan(10000 / EVERY);
+  expect(empty / counts.stray).toBeGreaterThan(0.95);
 }, 60000);
 
 test("a unit after the amount is never the item's own word", () => {
