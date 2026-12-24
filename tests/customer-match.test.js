@@ -127,6 +127,22 @@ describe("asks instead of picking", () => {
 describe("letters that only look alike", () => {
   const named = (...names) => names.map((name, i) => ({ id: i + 1, name }));
 
+  test("the exact name is picked although a similar one exists", () => {
+    for (const [said, ...others] of [["S.K. Traders", "K.S. Traders"], ["Kamla Stationers", "Kamal Stationers"], ["kamal stationers", "Kamla Stationers"], ["S K Traders", "K.S. Traders"]]) {
+      const name = { "kamal stationers": "Kamal Stationers", "S K Traders": "S.K. Traders" }[said] ?? said;
+      for (const list of [named(name, ...others), named(...others, name)]) expect([said, pick(said, list)]).toEqual([said, name]);
+    }
+    // Not when the other one sounds the same, or goes on after these words. Two rows with one name still ask.
+    expect(pick("Verma Book Depot", named("Verma Book Depot", "Varma Book Depot"))).toEqual(["Verma Book Depot", "Varma Book Depot"]);
+    expect(pick("Goyal Brothers", named("Goyal Brothers", "Koyal Brothers"))).toEqual(["Goyal Brothers", "Koyal Brothers"]);
+    expect(pick("Gupta", named("Gupta", "Gupta Book Depot"))).toEqual(["Gupta", "Gupta Book Depot"]);
+    expect(pick("S.K. Traders", named("S.K. Traders", "S.K. Traders"))).toEqual(["S.K. Traders", "S.K. Traders"]);
+  });
+
+  test("मेसर्स is dropped like मैसर्स and M/s", () => {
+    for (const said of ["मेसर्स अग्रवाल एंड संस", "मैसर्स अग्रवाल एंड संस"]) expect(pick(said, named("M/s Agrawal & Sons"))).toBe("M/s Agrawal & Sons");
+  });
+
   test("initials said as one word are offered, in either script and either way round", () => {
     const list = named("A.K. Traders", "D.A.V. Public School", "K.S. Traders", "Om Traders");
     for (const [said, name] of [["AK Traders", "A.K. Traders"], ["DAV Public School", "D.A.V. Public School"], ["DAV", "D.A.V. Public School"], ["केएस ट्रेडर्स", "K.S. Traders"]]) {
