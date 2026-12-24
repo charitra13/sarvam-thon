@@ -51,6 +51,18 @@ test("an item or a customer still being added keeps the bill open", () => {
   expect(whatIsLeft(bill(), { adding: true })).toEqual([{ kind: "adding", key: "adding" }]);
 });
 
+test("words typed in an open search keep the bill open until it is closed or something is picked", () => {
+  const draft = bill({ rows: [row("a"), row("b", { status: "ask" }), row("c", { qty: null }), row("d")] });
+  expect(whatIsLeft(draft, { searching: ["customer", "d", "b"] })).toEqual([
+    { kind: "question", key: "b", n: 2 },
+    { kind: "missing", key: "c", n: 3, field: "qty" },
+    { kind: "search", key: "d", n: 4 },
+    { kind: "search", key: "customer" },
+  ]);
+  expect(whatIsLeft(bill({ customer_id: null }), { searching: ["customer"] })).toEqual([{ kind: "customer", key: "customer" }]);
+  expect(whatIsLeft(bill(), { searching: [] })).toEqual([]);
+});
+
 test("words waiting in the line box count only once everything else is settled", () => {
   expect(whatIsLeft(bill(), { typed: true })).toEqual([{ kind: "typed", key: "typed" }]);
   expect(whatIsLeft(bill({ customer_id: null }), { typed: true })).toEqual([{ kind: "customer", key: "customer" }]);
@@ -69,6 +81,8 @@ test("each open thing says what to do in one plain sentence", () => {
   expect(say("charge", { n: 1, field: "amount" })).toBe("Extra charge 1: enter the amount, or remove it.");
   expect(say("charge", { n: 1, field: "name" })).toBe("Extra charge 1: enter the name, or remove it.");
   expect(say("customer")).toBe("Choose the customer.");
+  expect(say("search", { n: 3 })).toBe("Line 3: pick an item, or close the search.");
+  expect(say("search")).toBe("Choose the customer, or close the search.");
   expect(say("adding")).toBe("Adding to your list…");
   expect(say("typed")).toBe("One line is typed but not added. Add it or clear it.");
 });
