@@ -674,6 +674,18 @@ describe("draftLine and chooseItem", () => {
     expect(draftLine(index, "10 darjan natraj 621 pencil 3 rupaye piece")).toMatchObject({ qty: 120, unit_price: 3 });
   });
 
+  test("a unit said after the amount is the price's, whatever the item is called", () => {
+    const named = (name) => items.find((item) => item.name.replace(/\s+/g, " ") === name);
+    const [gum, gel, tube] = [named("DOMS FIXY FIX GUM JAR (50 Pcs)"), named("FLAIR GLASS GEL 10 PCS CARD"), items.find(({ name }) => /^AOC TUBE SR1 20ML YELLOW/.test(name))];
+    const rate = (heard, item) => { const row = draftLine(index, heard); return (row.item_id === item.id ? row : chooseItem(row, item)).unit_price; };
+    for (const [heard, item] of [
+      ["दस पीस doms fixy fix gum सौ रुपये जार", gum], ["10 pcs doms fixy fix gum 100 rupaye jar", gum], ["10 pcs doms fixy fix gum jar ka 100 rupaye", gum], ["10 doms fixy fix gum jar 100 rupaye jar", gum], ["10 pcs doms fixy fix gum 100 rupaye ka jar", gum], ["10 pcs doms fixy fix gum ₹100/jar", gum],
+      ["10 box flair glass gel 5 rupaye pcs", gel], ["10 packet flair glass gel 5 rupaye pcs", gel], ["10 packet flair glass gel 50 rupaye card", gel], ["10 packet flair glass gel card ka 50 rupaye", gel], ["10 packet aoc tube yellow ochre 120 rupaye tube", tube],
+    ]) expect([heard, rate(heard, item)]).toEqual([heard, null]);
+    // The line's own unit, and a unit before the amount that is the item's own word.
+    for (const [heard, item, want] of [["10 jar doms fixy fix gum 100 rupaye jar", gum, 100], ["10 pcs flair glass gel 5 rupaye pcs", gel, 5], ["10 doms fixy fix gum jar 100 rupaye", gum, 100], ["10 doms fixy fix gum jar rate 100", gum, 100], ["10 flair glass gel 10 pcs card 5 rupaye", gel, 5]]) expect([heard, rate(heard, item)]).toEqual([heard, want]);
+  });
+
   test("a rate the person typed is never taken away by the words", () => {
     const [pencil, picture] = [1896, 1897].map((id) => items.find((item) => item.id === id));
     const row = draftLine(index, "10 natraj pencil poore 30 rupaye");

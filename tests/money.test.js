@@ -147,3 +147,25 @@ test("a rate said clearly stays, for nearly every item", () => {
   expect(wrong).toEqual([]);
   expect(exact / all).toBeGreaterThan(0.97);
 }, 60000);
+
+test("a unit after the amount is never the item's own word", () => {
+  const wrong = [];
+  let all = 0;
+  const CONTAINERS = { jar: "jar", box: "box", set: "set", roll: "roll", pcs: "pcs", pkt: "packet", packet: "packet", pack: "packet", tube: "tube", card: "card", tin: "tin", bottle: "bottle" };
+  for (const item of items) {
+    for (const word of wordsOf(item.name)) {
+      const unit = CONTAINERS[word];
+      if (!unit) continue;
+      const other = unit === "pcs" ? "packet" : "piece";
+      for (const heard of [`10 ${other} ${item.name} 100 rupaye ${word}`, `10 ${other} ${item.name} ${word} ka 100 rupaye`, `दस ${other} ${item.name} सौ रुपये ${word}`, `10 ${item.name} 100 rupaye per ${word}`]) {
+        // A line without a unit counts pieces, and "10 Pkt Notebook" ten packets.
+        const mine = parseLine(heard).unit ?? "pcs";
+        if (mine === unit) continue;
+        all += 1;
+        if (rateAfterPick(heard, item) !== null) wrong.push([heard, rateAfterPick(heard, item)]);
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+  expect(all).toBeGreaterThan(1200);
+}, 60000);
