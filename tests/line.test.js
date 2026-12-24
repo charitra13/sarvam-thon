@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { onlyQuantity, parseLine, quantityEnds, rateUnclear, startsWithNumber, startsWithRate } from "../lib/line.js";
+import { numbersIn, onlyQuantity, parseLine, quantityEnds, rateUnclear, startsWithNumber, startsWithRate } from "../lib/line.js";
 
 describe("parseLine", () => {
   test("empty string returns all nulls", () => {
@@ -435,5 +435,18 @@ describe("rupees and paise", () => {
     expect(parseLine("10 classmate copy 100p")).toMatchObject({ rate: null, name: "classmate copy 100p" });
     expect(parseLine("10 copy 80p 40 rs")).toMatchObject({ rate: 40, name: "copy 80p" });
     expect(parseLine("10 Reynolds 05 pen")).toMatchObject({ rate: null, name: "Reynolds 05 pen" });
+  });
+});
+
+describe("a size in its everyday spellings", () => {
+  test.each([
+    "250 grams fevicol", "125 gms fevicol", "250 ग्राम्स फेविकोल", "2 kgs fevicol", "2 kilos fevicol", "2 किलोग्राम फेविकोल", "5 litres ink", "5 liter ink", "5 liters ink", "5 ltrs ink", "20 metres tape", "20 metre tape", "20 meters tape", "12 inches scale", "200 pgs copy", "200 पेजेस कॉपी", "15 cms scale",
+  ])("%s: no quantity", (text) => {
+    expect(parseLine(text)).toMatchObject({ qty: null, name: text });
+    expect(parseLine(`10 ${text}`)).toMatchObject({ qty: 10, name: text });
+  });
+  test("is the same size, and what is counted stays", () => {
+    for (const [a, b] of [["250 grams", "0.25 kg"], ["2 kgs", "2000 gm"], ["5 liters", "5000 ml"], ["20 metres", "20 mtr"], ["200 pgs", "200 page"], ["15 cms", "150 mm"]]) expect([a, numbersIn(a)[0].value, numbersIn(a)[0].measure]).toEqual([a, numbersIn(b)[0].value, numbersIn(b)[0].measure]);
+    for (const [text, qty] of [["2 inches tape", 2], ["10 pages marker", 10], ["10 inch tape", 10]]) expect([text, parseLine(text).qty]).toEqual([text, qty]);
   });
 });
