@@ -124,7 +124,8 @@ export default function BillForm({
 
   const itemsById = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems]);
   const customersById = useMemo(() => new Map(allCustomers.map((c) => [c.id, c])), [allCustomers]);
-  const index = useMemo(() => buildIndex(allItems, aliases), [allItems, aliases]);
+  // Not on the server: a bill has no lines there yet, and this takes about 100 ms of its time.
+  const index = useMemo(() => (typeof window === "undefined" ? null : buildIndex(allItems, aliases)), [allItems, aliases]);
 
   const [draft, setDraft] = useState(() => ({
     save_key: "",
