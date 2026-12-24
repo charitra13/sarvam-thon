@@ -427,9 +427,11 @@ describe("a spoken customer", () => {
     test("leaves nothing when they are the name, the town, or only polite", () => {
       const sharma = { id: 11, name: "Sharma Paper House", address: "Belwa Bazar" };
       for (const [name, customer, left] of [
-        ["वर्मा बुथ डिपो", customers[0], []], ["Verma", customers[0], []], ["Verma Book Depot ji", customers[0], []], ["Verma bhai", customers[0], []], ["Verma Depot", customers[0], []], ["Geeta", customers[0], []],
+        ["Verma", customers[0], []], ["Verma Book Depot ji", customers[0], []], ["Verma bhai", customers[0], []], ["Verma Depot", customers[0], []], ["Geeta", customers[0], []],
         ["Sharma Paper House Belwa", sharma, []], ["Sharma Belwa Bazar", sharma, []], ["S.K. Traders", { id: 12, name: "SK Traders Gonda" }, []], ["Gyan Deep Books", { id: 13, name: "Gyandeep Books" }, []],
-        // A word of the name that comes later than the name can have it is an item's.
+        // Everything from the first word that isn't theirs, also when a later one is.
+        ["वर्मा बुथ डिपो", customers[0], ["बुथ डिपो"]], ["Verma file depot", customers[0], ["file depot"]], ["Verma drawing depot", customers[0], ["drawing depot"]], ["Verma Book Depot book", customers[0], ["book"]],
+        ["Verma chart paper", { id: 14, name: "Verma General Paper House" }, ["chart paper"]], ["Verma photo paper", { id: 14, name: "Verma General Paper House" }, ["photo paper"]], ["Verma Paper House", { id: 14, name: "Verma General Paper House" }, []],
         ["Verma drawing book", customers[0], ["drawing book"]], ["Sharma Paper House kajal white paper", sharma, ["kajal white paper"]], ["Sharma kajal white paper", sharma, ["kajal white paper"]], ["Verma Book Depot kajal and white", customers[0], ["kajal and white"]],
         // Also when the town comes later, and the town's words in any order are theirs.
         ["Verma Book Depot file rampur", { ...customers[0], address: "Near Old Post Office, Civil Lines, Rampur" }, ["file rampur"]], ["Verma file rampur", { ...customers[0], address: "Rampur" }, ["file rampur"]],
