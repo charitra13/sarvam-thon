@@ -168,6 +168,7 @@ export default function BillForm({
 
   const [lineText, setLineText] = useState("");
   const [pickerState, setPickerState] = useState({ key: null, autoFocus: false });
+  const [searching, setSearching] = useState([]); // lines, or "customer", whose open search has words in it
   const [guideKey, setGuideKey] = useState(null);
   const [announcement, setAnnouncement] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -191,7 +192,6 @@ export default function BillForm({
   const storedRef = useRef(null); // the draft as this tab last stored it
   const savingRef = useRef(false);
   const askRef = useRef(null); // the question on the screen
-  const typedPickersRef = useRef(new Set()); // lines whose item search has something typed in it
   const announceSeqRef = useRef(0);
 
   const customerRef = useRef(null);
@@ -289,7 +289,8 @@ export default function BillForm({
 
   const mayOpenKeyboard = () => !byVoiceRef.current || pointerRef.current !== "touch";
   const focusLineBox = useCallback(() => {
-    if (mayOpenKeyboard()) requestAnimationFrame(() => lineInputRef.current?.focus());
+    if (!mayOpenKeyboard()) return;
+    requestAnimationFrame(() => (lineInputRef.current ? lineInputRef.current.focus() : finalRef.current?.focus({ preventScroll: true })));
   }, []);
 
   // For a button that goes away with the focus on it. A tap must not open the phone's keyboard or move the page.
@@ -369,7 +370,7 @@ export default function BillForm({
     where: () => ({
       index,
       customers: allCustomers,
-      isPicking: (key) => pickerState.key === key || typedPickersRef.current.has(key),
+      isPicking: (key) => pickerState.key === key || searching.includes(key),
       // An empty field is waiting to be filled, and voice can do that too.
       isTyping: (key) => Boolean(document.activeElement?.value) && [`qty-${key}`, `unit-${key}`, `rate-${key}`].includes(document.activeElement.id),
     }),
@@ -428,7 +429,7 @@ export default function BillForm({
     storedRef.current = writeStoredDraft({ ...draft, unwritten: voice.clips.length });
   }, [draft, voice.clips.length]);
 
-  const left = whatIsLeft(draft, { clips: voice.clips, adding: adding > 0, typed: Boolean(lineText.trim()) });
+  const left = whatIsLeft(draft, { clips: voice.clips, adding: adding > 0, typed: Boolean(lineText.trim()), searching });
   const next = left[0];
 
   function goTo({ kind, key, field }, { focus }) {
@@ -442,6 +443,10 @@ export default function BillForm({
       const takesNumber = lineInputRef.current && row?.el?.querySelector("[data-choice]");
       if (takesNumber && byVoiceRef.current) row.el.focus({ preventScroll: true });
       else (takesNumber ? lineInputRef.current : box(row?.el))?.focus({ preventScroll: true });
+    } else if (kind === "search" && row) {
+      if (!focus) return;
+      box(row.el)?.scrollIntoView({ block: "nearest" });
+      box(row.el)?.focus({ preventScroll: true });
     } else if (kind === "missing") {
       row?.el?.scrollIntoView({ block: "nearest" });
       if (focus) (field === "rate" ? row?.rateInput : row?.qtyInput)?.focus({ preventScroll: true });
@@ -449,7 +454,7 @@ export default function BillForm({
       const el = finalRef.current?.querySelector(`[data-charge="${key}"]`);
       el?.scrollIntoView({ block: "nearest" });
       if (focus) el?.querySelectorAll("input")[field === "name" ? 0 : 1].focus({ preventScroll: true });
-    } else if (kind === "customer" && !draft.heard_customer) {
+    } else if (key === "customer" && !draft.heard_customer) {
       if (focus) customerRef.current?.search();
       else customerRef.current?.show();
     } else if (kind === "typed" && focus) lineInputRef.current?.focus();
@@ -495,7 +500,9 @@ export default function BillForm({
     setPickerState(open ? { key, autoFocus: true } : { key: null, autoFocus: false });
     if (!open) focusAfter(key);
   }, [focusAfter]);
-  const handlePickerTyped = useCallback((key, typed) => typedPickersRef.current[typed ? "add" : "delete"](key), []);
+  const handleSearching = useCallback((key, typed) => {
+    setSearching((keys) => (keys.includes(key) === typed ? keys : typed ? [...keys, key] : keys.filter((other) => other !== key)));
+  }, []);
   const closePicker = useCallback((key) => {
     setPickerState((prev) => (prev.key === key ? { key: null, autoFocus: false } : prev));
   }, []);
@@ -762,6 +769,7 @@ export default function BillForm({
               draftRef.current = markCustomer(draftRef.current);
             }}
             onAdded={(added) => setExtraCustomers((prev) => [...prev, added])}
+            onTyped={handleSearching}
           />
 
           <Field>
@@ -840,7 +848,7 @@ export default function BillForm({
                 categories={categories}
                 index={index}
                 onTogglePicker={handleTogglePicker}
-                onPickerTyped={handlePickerTyped}
+                onPickerTyped={handleSearching}
                 onQtyChange={handleQtyChange}
                 onUnitChange={handleUnitChange}
                 onRateChange={handleRateChange}
@@ -892,8 +900,8 @@ export default function BillForm({
         className="sticky bottom-0 z-10 mt-auto flex flex-col gap-3 rounded-t-lg border border-input bg-card px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-xs max-md:gap-2 max-md:px-4 @max-[12rem]/bill:static"
       >
         <BillNotices
-          // On the final bill the field itself says what is missing while someone is in it.
-          left={stage === "add" || (stage === "final" && inField) ? null : left}
+          // On the final bill the field itself says what is missing while someone is in it. A search doesn't.
+          left={stage === "add" || (stage === "final" && inField && next?.kind !== "search") ? null : left}
           micNotice={micNotice}
           micFailed={micFailed}
           clips={voice.clips}

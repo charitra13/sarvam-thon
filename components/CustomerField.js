@@ -14,8 +14,8 @@ const digitsOnly = (value) => String(value ?? "").replace(/\D+/g, "");
 const option = "flex min-h-9 cursor-pointer flex-wrap items-baseline justify-between gap-x-3 rounded-md px-3 py-2 max-md:min-h-11 pointer-coarse:min-h-11";
 
 // Search for a customer, or add one. `ref` opens either from elsewhere on the page. `onEdit` says that someone
-// is busy here.
-export default function CustomerField({ ref, id, customer, customers, whileAdding, onEdit, onSelect, onAdded }) {
+// is busy here, and `onTyped` whether there are words in the search or the form.
+export default function CustomerField({ ref, id, customer, customers, whileAdding, onEdit, onSelect, onAdded, onTyped }) {
   const listId = `${id}-list`;
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(false);
@@ -59,12 +59,21 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
     setActiveIdx(0);
   }, [query]);
 
+  const typed = Boolean(typedName || (showAdd && newName.trim()));
+  useEffect(() => onTyped("customer", typed), [typed]);
+
   function close() {
     setQuery("");
     setEditing(false);
     setListOpen(false);
     setShowAdd(false);
     forgetRequest();
+  }
+
+  // Back to the customer who was there.
+  function cancel() {
+    close();
+    requestAnimationFrame(() => document.activeElement === document.body && changeRef.current?.focus());
   }
 
   function forgetRequest() {
@@ -170,9 +179,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
         setListOpen(false);
       } else if (editing && customer) {
         e.preventDefault();
-        setEditing(false);
-        setQuery("");
-        requestAnimationFrame(() => changeRef.current?.focus());
+        cancel();
       }
     }
   }
@@ -186,7 +193,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
     <Field ref={fieldRef} onFocus={onEdit} onChange={onEdit}>
       <FieldLabel htmlFor={id}>Customer</FieldLabel>
       {!customer || editing ? (
-        <div className="relative">
+        <div className="relative flex gap-2">
           <Input
             ref={inputRef}
             id={id}
@@ -207,6 +214,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
             }}
             onKeyDown={handleKeyDown}
           />
+          {customer && <Button variant="ghost" onClick={cancel}>Close</Button>}
           {listOpen && (
             <ul ref={listRef} id={listId} role="listbox" aria-label="Customers" className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-input bg-popover p-1 shadow-xs">
               {matches.map((c, idx) => (

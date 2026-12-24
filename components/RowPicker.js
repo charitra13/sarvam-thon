@@ -52,7 +52,9 @@ export default function RowPicker({
   const [itemRate, setItemRate] = useState(row.unit_price != null ? String(row.unit_price) : "");
   const [itemError, setItemError] = useState("");
   const [itemSaving, setItemSaving] = useState(false);
-  const [onceName, setOnceName] = useState(row.name || row.heard || "");
+  const [itemTyped, setItemTyped] = useState(false);
+  const [startName] = useState(row.name || row.heard || "");
+  const [onceName, setOnceName] = useState(startName);
   const searchRef = useRef(null);
   const isOpenRef = useRef(false);
   const listRef = useActiveInView(activeIdx, query);
@@ -69,6 +71,9 @@ export default function RowPicker({
       onTyped(row.key, false);
     };
   }, []);
+
+  const typed = Boolean(query.trim()) || onceName !== startName || (showAddForm && itemTyped);
+  useEffect(() => onTyped(row.key, typed), [typed]);
 
   const matches = useMemo(() => {
     const q = normText(query);
@@ -149,7 +154,7 @@ export default function RowPicker({
   );
 
   return (
-    <div className="mt-3 flex flex-col gap-3 rounded-lg border bg-card p-4" role="region" aria-label={`Choose item for line ${rowIndex + 1}`} onChange={() => onTyped(row.key, true)}>
+    <div className="mt-3 flex flex-col gap-3 rounded-lg border bg-card p-4" role="region" aria-label={`Choose item for line ${rowIndex + 1}`}>
       <Field>
         <FieldLabel htmlFor={`${id}-search`}>Search all items</FieldLabel>
         <Input
@@ -209,7 +214,7 @@ export default function RowPicker({
         </div>
 
         {showAddForm && (
-          <form onSubmit={handleAddItemSubmit} className="flex flex-col gap-3 rounded-lg border p-3">
+          <form onSubmit={handleAddItemSubmit} onChange={() => setItemTyped(true)} className="flex flex-col gap-3 rounded-lg border p-3">
             <p className="font-medium">Add as a new item</p>
             <div className="grid gap-3 @xl/bill:grid-cols-2">
               {newItemField("name", "Item name", (props) => (
