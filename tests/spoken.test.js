@@ -302,6 +302,54 @@ describe("two things in one clip without a pause mark", () => {
     expect(rowsOf("sau natraj pencil rate 3 rupaye do sau rubber Doms")).toEqual([ask(100, "natraj pencil", 3), ask(200, "rubber Doms")]);
   });
 
+  const unsure = (...texts) => { for (const text of texts) expect(read(text)).toEqual([{ type: "unsure", text }]); };
+
+  test("a command is looked for before any item, wherever it is said", () => {
+    unsure(
+      "10 pen delete", "10 pen डिलीट", "10 ballpen delete", "100 doms fusion pencil hata do", "10 natraj 621 pencil pehla", "10 pen first", "10 pen party Gupta Traders", "दस नटराज 621 पेंसिल पार्टी वर्मा बुक डिपो",
+      "hatao kainchi 10 pcs", "pehla kainchi 10 pcs", "पहला दस नटराज 621 पेंसिल", "bill poora sau rubber",
+      "party Verma Book Depot hata do", "party Verma Book Depot pehla", "party Verma Book Depot party Gupta Traders", "party Mohan Das party Gupta Traders", "party Verma Book Depot nahi do sau",
+    );
+    // Finishing saves nothing, so it may be cut off at the end.
+    expect(rowsOf("sau rubber Doms paanch wala bill poora")).toEqual([ask(100, "rubber Doms 5/-"), ["finish"]]);
+    expect(rowsOf("सौ नटराज 621 पेंसिल बिल पूरा हो गया")).toEqual([["sure", 100, "Natraj Pencil 621", 2.76], ["finish"]]);
+    expect(rowsOf("party Verma Book Depot bill poora")).toEqual([["customer", "Verma Book Depot"], ["finish"]]);
+    expect(rowsOf("10 natraj 621 pencil 20 cello pen bill poora")).toEqual([["unsure"], ["finish"]]);
+  });
+
+  test("a second number that no one item explains is a second thing", () => {
+    unsure(
+      "दस डोम्स पेंसिल सौ मार्कर", "10 doms pencil 100 marker rate 5", "10 cello pen 5 marker rate 20", "10 doms pencil 100 stapler 45 rupaye", "पचास हेवेकोल 10 natraj pencil rate 2.50", "बीस नटराज पेंसिल दस सेलोपेन",
+      "100 doms fusion pencil 12 file", "10 A4 20 pencil", "10 rubber 100", "sau rubber Doms paanch wala 200", "10 doms pencil 10 wala, paanch wala", "10 natraj pencil rate 5,100 pcs pen", "do darjan Max Addond 500g x 48pcs rate do pachaas natraj sharpner 621",
+    );
+    expect(rowsOf("party Verma Book Depot 10 party popper")).toEqual([["customer", "Verma Book Depot"], ask(10, "party popper")]);
+    for (const text of ["10 kainchi", "kainchi 10 pcs rate ₹40", "20 Reynolds 045 pen", "sau A4 rim", "10 Max Addond 500g x 48pcs"]) expect([text, read(text)]).toEqual([text, [{ type: "line", text }]]);
+    expect(rowsOf("paanch Drum COMP,FOR 2612A/88a")).toEqual([["sure", 5, "Drum COMP,FOR 2612A/88a", 50.85]]);
+  });
+
+  test("a comma or a full stop next to a number needs no space after it", () => {
+    expect(rowsOf("10 pen,20 pencil")).toEqual([ask(10, "pen"), ask(20, "pencil")]);
+    expect(rowsOf("10 pen.20 pencil")).toEqual([ask(10, "pen"), ask(20, "pencil")]);
+    expect(rowsOf("10 pen,10 natraj pencil rate 2.50")).toEqual([ask(10, "pen"), ask(10, "natraj pencil", 2.5)]);
+    expect(rowsOf("रबर 10 पीस,पेंसिल 2 दर्जन")).toEqual([ask(10, "रबर"), ask(24, "पेंसिल")]);
+    expect(rowsOf("party Verma Book Depot,bill poora")).toEqual([["customer", "Verma Book Depot"], ["finish"]]);
+    expect(rowsOf("1,200 natraj 621 pencil Rs.5")).toEqual([["sure", 1200, "Natraj Pencil 621", 5]]);
+    expect(read("10 natraj 621 pencil rate 2,50")).toEqual([{ type: "line", text: "10 natraj 621 pencil rate 2,50" }]);
+  });
+
+  test("aur before a rate or a price is not a second thing", () => {
+    expect(rowsOf("kainchi 10 pcs aur rate ₹40")).toEqual([["none", 10, "kainchi", 40]]);
+    expect(rowsOf("sau rubber Doms aur 5 wala")).toEqual([ask(100, "rubber Doms 5/-")]);
+  });
+
+  test("a number after the end of a shop's name is not part of it", () => {
+    expect(rowsOf("party Verma Book Depot aur 10 copy stall")).toEqual([["customer", "Verma Book Depot"], ask(10, "copy stall")]);
+    expect(rowsOf("party Verma Book Depot do sau")).toEqual([["customer", "Verma Book Depot"], ["unsure"]]);
+    // No shop is called "Verma and 10 Paper Mart". "Gupta 99 Store" and "Shri Ram aur Do Bhai Stores" are names.
+    unsure("party Gupta do sau", "party Verma aur 10 paper mart", "पार्टी मोहन दास और 10 book depot");
+    for (const name of ["14 Book Depot", "Sector 24 Book Shop", "Verma Book Depot"]) expect(rowsOf(`party ${name}`)).toEqual([["customer", name]]);
+  });
+
   test("what follows a pause after the customer is never part of the name", () => {
     for (const [text, name, rest] of [
       ["party Verma Book Depot, hevekol", "Verma Book Depot", "hevekol"], ["party Verma, do sau", "Verma", "do sau"], ["पार्टी वर्मा बुक डिपो। नटराज पेंसिल", "वर्मा बुक डिपो", "नटराज पेंसिल"],
@@ -316,7 +364,7 @@ describe("two things in one clip without a pause mark", () => {
     for (const text of [
       // The voice service heard "rate" as these.
       "तीन दर्जन क्लासमेट कॉपी रेप चालीस रुपये", "Teen darjan classmate copy rep chaalis rupaye", "3 दर्जन classmate copy rep ₹40", "पाँच पीस रबर रेब तीन रुपये",
-      "das natraj 621 pencil", "दस नटराज छः सौ इक्कीस पेंसिल", "10 doms pencil 12 shades", "sau paper weight No. 150 bada", "das doms eraser purple", "pachaas Cello pen", "50 classmate notebook",
+      "150 Camlin sketch pen", "Dedh sau Camlin sketch pen", "das natraj 621 pencil", "दस नटराज छः सौ इक्कीस पेंसिल", "10 doms pencil 12 shades", "sau paper weight No. 150 bada", "das doms eraser purple", "pachaas Cello pen", "50 classmate notebook",
       "10 kangaro white glue", "10 Premier 3 yard tape bada", "das natraj pencil do rupaye pachaas", "das natraj pencil rate 2,50", "10 chirag slate pencil blue", "दस कैमलिन स्केच पेन", "das Paras EVR Ballpen pachaas pcs jar", "10 natraj rate 3 pencil", "sau rubber paanch wala Doms", "दस Subodh All in One छह", "das rubber eraser doms",
     ]) expect(read(text)).toEqual([{ type: "line", text }]);
     for (const name of ["Star Pencil Traders", "Natraj Book Depot", "Sharma Paper House", "Gupta Book Depot Belwa Bazar", "Camlin Pen Corner"]) {
