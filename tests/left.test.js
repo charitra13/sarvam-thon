@@ -19,6 +19,7 @@ test("everything open comes in one order: a failed recording and those on their 
   expect(whatIsLeft(draft, { clips })).toEqual([
     { kind: "failed", key: 4 },
     { kind: "writing", key: 5 },
+    { kind: "writing", key: 6 },
     { kind: "heard", key: "h1" },
     { kind: "heard", key: "h2" },
     { kind: "question", key: "b", n: 2 },
@@ -30,6 +31,10 @@ test("everything open comes in one order: a failed recording and those on their 
     { kind: "charge", key: "c3", n: 3, field: "name" },
     { kind: "customer", key: "customer" },
   ]);
+});
+
+test("a recording counts from its first word until it is on the bill", () => {
+  for (const status of ["recording", "sending", "waiting"]) expect(whatIsLeft(bill(), { clips: [{ id: 1, status }] })).toEqual([{ kind: "writing", key: 1 }]);
 });
 
 test("a new customer that was said keeps the bill open until someone chooses", () => {
