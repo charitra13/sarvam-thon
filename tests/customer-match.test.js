@@ -127,6 +127,20 @@ describe("asks instead of picking", () => {
 describe("letters that only look alike", () => {
   const named = (...names) => names.map((name, i) => ({ id: i + 1, name }));
 
+  test("initials said as one word are offered, in either script and either way round", () => {
+    const list = named("A.K. Traders", "D.A.V. Public School", "K.S. Traders", "Om Traders");
+    for (const [said, name] of [["AK Traders", "A.K. Traders"], ["DAV Public School", "D.A.V. Public School"], ["DAV", "D.A.V. Public School"], ["केएस ट्रेडर्स", "K.S. Traders"]]) {
+      expect([said, pick(said, list)]).toEqual([said, [name]]);
+    }
+    // Written as they sound, so there is nothing to ask.
+    expect(pick("डीएवी पब्लिक स्कूल", list)).toBe("D.A.V. Public School");
+    expect(pick("एके ट्रेडर्स", list)).toBe("A.K. Traders");
+    for (const said of ["A.K. Traders", "ए के ट्रेडर्स"]) expect([said, pick(said, named("AK Traders", "Om Traders"))]).toEqual([said, ["AK Traders"]]);
+    // Still two shops, and words that are no initials.
+    expect(pick("KA Traders", named("A.K. Traders"))).toEqual([]);
+    expect(pick("Om Traders", list)).toBe("Om Traders");
+  });
+
   test("Geta is not Zeta", () => {
     for (const list of [named("Zeta Stationers", "Geeta Stationers"), named("Geeta Stationers", "Zeta Stationers")]) {
       expect(pick("Geta Stationers", list).toSorted()).toEqual(["Geeta Stationers", "Zeta Stationers"]);
