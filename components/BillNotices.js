@@ -74,7 +74,7 @@ export default function BillNotices({
       {savedElsewhere && (
         <div className={cn(box, "shrink-0 justify-between", wrong)} role="alert">
           <span>This bill was already saved as Bill {savedElsewhere}, and what is on screen is different. It has not been saved.</span>
-          <a className={buttonVariants({ variant: "outline", className: "text-foreground" })} href={`/invoices/${savedElsewhere}`} target="_blank" rel="noreferrer">Open Bill {savedElsewhere}</a>
+          <a className={buttonVariants({ variant: "outline", className: "text-foreground max-md:min-h-11 pointer-coarse:min-h-11" })} href={`/invoices/${savedElsewhere}`} target="_blank" rel="noreferrer">Open Bill {savedElsewhere}</a>
           <Button onClick={onSaveSeparately}>Save this as a separate bill</Button>
         </div>
       )}

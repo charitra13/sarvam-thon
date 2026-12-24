@@ -177,7 +177,7 @@ export default function RowPicker({
                   aria-selected={i === activeIdx}
                   tabIndex={-1}
                   className={cn(
-                    "flex min-h-9 w-full cursor-pointer flex-wrap items-baseline justify-between gap-x-3 px-3 py-2 text-left -outline-offset-2 hover:bg-accent max-md:min-h-10",
+                    "flex min-h-9 w-full cursor-pointer flex-wrap items-baseline justify-between gap-x-3 px-3 py-2 text-left -outline-offset-2 hover:bg-accent max-md:min-h-11 pointer-coarse:min-h-11",
                     i === activeIdx && "bg-accent outline-2 outline-ring",
                   )}
                   onClick={() => onPickItem(row.key, item)}
