@@ -475,6 +475,29 @@ describe("a command word inside a line is part of the line", () => {
   });
 });
 
+describe("words at the end that only address somebody", () => {
+  const plain = lines("10 natraj 621 pencil");
+  test.each(["bhaiya", "भैया", "bhai", "भाई", "ji", "जी", "sahab", "साहब", "de do", "दे दो", "dena", "देना", "chahiye", "चाहिए", "de do bhaiya", "chahiye bhai sahab"])("10 natraj 621 pencil %s", (end) => {
+    expect(lines(`10 natraj 621 pencil ${end}`)).toEqual(plain);
+    expect(lines(`10 natraj 621 pencil, ${end}.`)).toEqual(plain);
+  });
+  test("after a command", () => {
+    for (const [text, action] of [["bill poora bhaiya", { type: "finish" }], ["hata do bhai", { type: "remove" }], ["pehla wala de do", { type: "answer", n: 1 }], ["nahi, do sau bhaiya", { type: "qty", qty: 200 }], ["rate 40 ji", { type: "rate", unit_price: 40 }]]) {
+      expect(read(text)).toEqual([{ ...action, text }]);
+    }
+  });
+  test("a customer's name keeps them", () => {
+    for (const name of ["Ramesh ji", "Mohan bhai", "Bhai Bhai", "Bhai Bhai Stationers", "Guruji Book Depot", "रमेश जी"]) {
+      expect(read(`party ${name}`)).toEqual([{ type: "customer", name, text: `party ${name}` }]);
+      expect(read(`10 doms pencil bhaiya, party ${name}`).map(({ type, text, name }) => name ?? [type, text])).toEqual([["line", "10 doms pencil"], name]);
+    }
+    expect(read("party Verma Book Depot 10 doms pencil bhaiya").map(({ name, text }) => name ?? text)).toEqual(["Verma Book Depot", "10 doms pencil"]);
+  });
+  test("with nothing else said", () => {
+    for (const text of ["bhaiya", "de do", "10 bhaiya", "nahi de do"]) expect(read(text)).toEqual([{ type: "unsure", text }]);
+  });
+});
+
 describe("a line without a quantity", () => {
   test.each(["natraj 621 pencil", "rubber Doms paanch wala", "रबर डोम्स रेट तीन रुपये"])("%s", (text) => {
     expect(read(text)).toEqual([{ type: "line", text }]);
