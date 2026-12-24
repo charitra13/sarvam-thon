@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { buildIndex } from "../lib/catalog.js";
 import { matchCustomer } from "../lib/customer-match.js";
 import { parseLine } from "../lib/line.js";
@@ -551,6 +551,26 @@ describe("a size said before the product", () => {
   // Something to count is named before the size, or two kinds of product.
   test.each(["10 pen 200 page copy", "दस पेन दो सौ पेज कॉपी", "10 cover 200 page copy", "10 A4 rim 200 page copy", "10 A4 5 75 gsm rim", "10 classmate 200 page copy pencil", "10 doms 5 kg fevicol", "10 kainchi 5 kg gond", "10 classmate 5 inch tape"])("%s: not one row", (text) => {
     expect(read(text)).toEqual([{ type: "unsure", text }]);
+  });
+});
+
+describe("a clip that can't be read never stops the bill", () => {
+  test("with an item whose name has no words", () => {
+    for (const name of ["M.S.", "...", "&", "a"]) {
+      const odd = buildIndex([{ id: 1, name, unit: "pc", sell_price: 10 }, ...rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name, category, unit, sell_price }))]);
+      for (const text of ["10 doms pencil 12 kainchi", "20 natraj 621 pencil", "10 pencil rate 5 rupaye 5 pcs rubber", "party Verma Book Depot 10 doms pencil", `10 ${name}`]) {
+        const same = (at) => { const [first, ...others] = readSpoken(text, { index: at }); return [first.type, others.map(({ type }) => type)]; };
+        expect([name, text, same(odd)]).toEqual([name, text, same(index)]);
+      }
+    }
+  });
+  test("when reading it fails, its words go to the heard list", () => {
+    const logged = spyOn(console, "error").mockImplementation(() => {});
+    const broken = { ...index, entries: null };
+    expect(readSpoken(" 10 doms pencil ", { index: broken })).toEqual([{ type: "unsure", text: "10 doms pencil" }]);
+    expect(readSpoken("party Verma, 10 doms pencil", { index: broken })).toEqual([{ type: "unsure", text: "party Verma, 10 doms pencil" }]);
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
   });
 });
 
