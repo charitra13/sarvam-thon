@@ -588,6 +588,12 @@ describe("a second count in English words, or joined to its product", () => {
   });
 });
 
+test("a clip longer than a bill can hold is only heard", () => {
+  const long = (n) => `10 natraj pencil ${"bada ".repeat(100)}`.slice(0, n - 7) + " rate 0";
+  expect(read(long(500)).map(({ type }) => type)).toEqual(["line"]);
+  for (const text of [long(501), `10 doms pencil, ${"das natraj 621 pencil, ".repeat(30)}5 rubber`]) expect(read(text)).toEqual([{ type: "unsure", text }]);
+});
+
 describe("a line without a quantity", () => {
   test.each(["natraj 621 pencil", "rubber Doms paanch wala", "रबर डोम्स रेट तीन रुपये"])("%s", (text) => {
     expect(read(text)).toEqual([{ type: "line", text }]);
