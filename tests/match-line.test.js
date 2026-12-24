@@ -246,6 +246,19 @@ describe("matchLine", () => {
     expect(wrong).toEqual([]);
   }, 60000);
 
+  test("a pick is not remembered against the price or the brand that was said", () => {
+    const next = (heard, item_id) => draftLine(buildIndex(items, [{ alias: aliasKey(numbersInDigits(heard.replace(/^\S+ /, ""))), item_id }]), heard);
+    for (const [heard, item_id] of [["10 shivalal copy 25/-", 2048], ["दस शिवालाल कॉपी पच्चीस वाली", 2048], ["10 doms eraser 5/-", 1429], ["10 classmate copy 100pg", 2048], ["10 luxor pencil dark", 1896]]) {
+      expect([heard, rememberedName(index, { heard, item_id })]).toEqual([heard, null]);
+      // Learned by an earlier version.
+      expect([heard, next(heard, item_id).item_id]).not.toEqual([heard, item_id]);
+    }
+    // The name has no "/-" price, or no brand, or the same ones.
+    for (const [heard, item_id] of [["10 rubber doms 5/-", 1436], ["10 shivalal copy 12/-", 2048], ["10 doms eraser 1/-", 1429], ["10 classmate notebook long", 1251], ["10 natraj pencil 2/-", 1896]]) {
+      expect([heard, rememberedName(index, { heard, item_id })]).not.toEqual([heard, null]);
+    }
+  });
+
   test("a picked line with no words has nothing to remember", () => {
     for (const heard of [null, undefined, ""]) {
       expect(rememberedName(index, { heard, item_id: 1896 })).toBeNull();
