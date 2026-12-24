@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildIndex } from "../lib/catalog.js";
+import { matchCustomer } from "../lib/customer-match.js";
 import { parseLine } from "../lib/line.js";
 import { draftLine } from "../lib/match.js";
 import { readSpoken } from "../lib/spoken.js";
@@ -260,6 +261,58 @@ describe("a pause between two parts wins over reading the clip as one", () => {
       expect(draftLine(index, text)).toMatchObject({ item_id: id, qty: 10 });
     }
   });
+});
+
+// Every pair is compared with its two parts read alone. A clip may give the same, or ask, but never puts
+// anything on the bill that neither part would.
+describe("two parts in one clip read as they do alone, or ask", () => {
+  const LINES = [
+    "sau rubber Doms", "दस डोम्स रेसिट", "पाँच पीस रबर रेट तीन रुपये", "do sau natraj pencil chhe sau ikkis", "नटराज पेंसिल छः सौ इक्कीस", "10 8628 sketch book @2 पचास",
+    "do darjan DORI rate do pachaas", "Shivalal long notebook 5 rupaye", "das Lac Stick chapda", "सौ बहत्तर DUSTER JOHNY", "bees PRACTICAL PHYSICS, 144 Pages 622 rate 40", "kainchi 10 pcs",
+  ];
+  const NAMES = ["Mohan", "Mohan Das", "Ram Sau", "Hira Lakh", "Kishan Nau", "Do Bhai Stores", "Gupta 99 Store", "Sector 14 Book Depot", "24 Seven Stationers", "मोहन दस", "वर्मा बुक डिपो"];
+  const customers = NAMES.map((name, i) => ({ id: i + 1, name }));
+  const party = (name) => `${/[a-z]/i.test(name) ? "party" : "पार्टी"} ${name}`;
+  const PAUSES = [", ", "। ", ". ", "।"];
+
+  const outcome = (text) => readSpoken(text, { index }).map((action) => {
+    if (action.type === "line") {
+      const { status, qty, unit, item_id, choices, unit_price } = draftLine(index, action.text);
+      return { type: "line", status, qty, unit, item: item_id ?? choices.map((c) => c.id).join(), unit_price };
+    }
+    return action.type === "customer" ? { type: "customer", customer: matchCustomer(customers, action.name).customer?.name ?? null } : { type: action.type };
+  });
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const isOpen = (r) => r.type === "unsure" || r.customer === null || (r.type === "line" && (r.status !== "sure" || r.qty === null || r.unit_price === null));
+  const isSaid = (r, alone) => r.type === "unsure" || r.customer === null || alone.some((x) => same(x, r)
+    || (isOpen(r) && r.type === "line" && (r.qty === null || x.qty === r.qty) && (r.unit_price === null || x.unit_price === r.unit_price)));
+
+  const pairs = {
+    "line and line": LINES.flatMap((a) => LINES.map((b) => [a, b])),
+    "customer and line": NAMES.flatMap((name) => LINES.map((b) => [party(name), b])),
+    "line and customer": LINES.map((a, i) => [a, party(NAMES[i % NAMES.length])]),
+    "anything and bill poora": [...LINES, ...NAMES.map(party)].map((a, i) => [a, i % 2 ? "bill poora" : "बिल पूरा"]),
+  };
+  test.each(Object.entries(pairs))("%s", (_, list) => {
+    const alone = new Map(list.flat().map((text) => [text, outcome(text)]));
+    const silent = [];
+    list.forEach(([a, b], i) => {
+      const text = `${a}${PAUSES[i % PAUSES.length]}${b}`;
+      const [clip, parts] = [outcome(text), [...alone.get(a), ...alone.get(b)]];
+      if (!same(clip, parts) && !(clip.some(isOpen) && clip.every((r) => isSaid(r, parts)))) silent.push([text, clip, parts]);
+    });
+    expect(silent).toEqual([]);
+  }, 60000);
+
+  test("a customer and a line without a pause", () => {
+    const silent = [];
+    for (const name of NAMES) for (const line of LINES) {
+      const text = `${party(name)} ${line}`;
+      const [clip, parts] = [outcome(text), [...outcome(party(name)), ...outcome(line)]];
+      if (!same(clip, parts) && !(clip.some(isOpen) && clip.every((r) => isSaid(r, parts)))) silent.push([text, clip, parts]);
+    }
+    expect(silent).toEqual([]);
+  }, 60000);
 });
 
 describe("the first line said in one breath with the customer", () => {

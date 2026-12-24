@@ -8,6 +8,8 @@ import rows from "./fixtures/catalog.json";
 const items = rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name, category, unit, sell_price }));
 const index = buildIndex(items);
 
+const hindi = { 11: "ग्यारह", 41: "इकतालीस", 42: "बयालीस", 70: "सत्तर", 72: "बहत्तर", 80: "अस्सी", 81: "इक्यासी", 82: "बयासी", 84: "चौरासी", 86: "छियासी", 92: "बानवे", 94: "चौरानवे", 97: "सत्तानवे", 98: "अट्ठानवे", 99: "निन्यानवे" };
+
 describe("matchLine", () => {
   test("returns sure for unambiguous exact token or strong matches", () => {
     const natraj = matchLine(index, parseLine("natraj 621 pencil"));
@@ -231,6 +233,18 @@ describe("matchLine", () => {
     expect(draftLine(index, "do lakh natraj pencil 621")).toMatchObject({ qty: 200000, item_id: 1896 });
     expect(draftLine(index, "sau bahattar pcs duster johny").qty).toBe(172);
   });
+
+  test("a quantity in front of any name that starts with a number is the one said, or is asked for", () => {
+    const wrong = [];
+    for (const item of items.filter(({ name }) => /^\(?[1-9]|^(?:one|two|four|lac|saat) /i.test(name))) {
+      const name = item.name.replace(/^\(?(\d+)(?= )/, (_, n) => (n < 100 ? hindi[n] : n));
+      for (const [said, qty] of [["दस", 10], ["सौ", 100], ["do sau", 200]]) {
+        const row = draftLine(index, `${said} ${name}`);
+        if (row.qty !== null && row.qty !== qty) wrong.push([said, name, row.qty]);
+      }
+    }
+    expect(wrong).toEqual([]);
+  }, 60000);
 
   test("no describing word hides another item's number from a pick", () => {
     const picture = 1897;
