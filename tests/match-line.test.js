@@ -337,6 +337,23 @@ describe("matchLine", () => {
     }
   });
 
+  test("a pick is not remembered against the colour or size word that was said", () => {
+    const shelf = buildIndex(["Disney Gel Blue", "Chawla Map (Big)", "Doms Zoom Pencil", "Kraft Paper (Mota)", "Sangam File Red"].map((name, i) => ({ id: i + 1, name, unit: "pc", sell_price: 10 + i })));
+    for (const [heard, item_id, isKept] of [
+      ["10 disney gel black", 1, false], ["10 disney gel lal", 1, false], ["10 disney gel नीली wali", 1, true], ["10 disney gel neela", 1, true], ["10 disney gel blue black", 1, false],
+      ["10 chawla map small", 2, false], ["10 chawla map chhoti wali", 2, false], ["10 chawla map bada", 2, true], ["10 kraft paper patla", 4, false], ["10 kraft paper मोटा", 4, true],
+      // English and Hindi for one colour are the same, and a name without any says nothing.
+      ["10 sangam file laal", 5, true], ["10 doms zoom pencil lal wali", 3, true], ["10 doms zoom pencil badi", 3, true],
+    ]) {
+      const alias = rememberedName(shelf, { heard, item_id });
+      expect([heard, alias !== null]).toEqual([heard, isKept]);
+      if (isKept) expect([heard, draftLine({ ...shelf, aliases: new Map([[alias, new Set([item_id])]]) }, heard)]).toMatchObject([heard, { status: "sure", item_id }]);
+    }
+    // Learned by an earlier version.
+    const [blue, big] = ["Disney Gel Blue", "CHAWLA MAP (Big)"].map((name) => items.find((item) => item.name === name).id);
+    for (const [heard, item_id] of [["disney gel black", blue], ["chawla map small", big]]) expect([heard, draftLine(buildIndex(items, [{ alias: aliasKey(heard), item_id }]), `10 ${heard}`).item_id]).not.toEqual([heard, item_id]);
+  });
+
   test("a picked line with no words has nothing to remember", () => {
     for (const heard of [null, undefined, ""]) {
       expect(rememberedName(index, { heard, item_id: 1896 })).toBeNull();

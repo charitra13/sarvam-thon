@@ -46,6 +46,26 @@ test("never with another brand", () => {
   expect(wrong).toEqual([]);
 }, 60000);
 
+test("never with another colour or size word", () => {
+  const LOOKS = { red: "lal लाल", blue: "neela नीली", black: "kala काला", green: "hara हरी", yellow: "peela पीला", white: "safed सफेद", pink: "gulabi गुलाबी", orange: "ऑरेंज", brown: "ब्राउन", purple: "पर्पल", big: "bada बड़ी", small: "chhota छोटी", mota: "मोटा", patla: "पतली" };
+  const words = Object.entries(LOOKS).map(([look, others]) => [look, ...others.split(" ")]);
+  const wrong = [];
+  let said = 0;
+  for (const item of items) {
+    const looks = words.filter((same) => same.some((word) => new RegExp(`(?<!\\p{L})${word}(?!\\p{L})`, "iu").test(item.name)));
+    for (const [look] of looks) {
+      for (const other of words.filter((same) => !looks.includes(same)).flat()) {
+        const heard = `10 ${item.name.replace(new RegExp(`(?<!\\p{L})${look}(?!\\p{L})`, "iu"), other)}`;
+        if (heard === `10 ${item.name}`) continue; // it says "kala"
+        said += 1;
+        if (kept(heard, item)) wrong.push([heard, item.name]);
+      }
+    }
+  }
+  expect(said).toBeGreaterThan(3000);
+  expect(wrong).toEqual([]);
+}, 60000);
+
 test("a number of the item's own name is never its quantity, and a quantity before the whole name is", () => {
   const wrong = [];
   let said = 0;
