@@ -77,15 +77,17 @@ function readStoredDraft() {
 }
 
 function writeStoredDraft(draft) {
+  const text = isDraftEmpty(draft) ? null : serializeDraft(draft);
   try {
-    if (isDraftEmpty(draft)) {
+    if (text === null) {
       window.localStorage.removeItem(DRAFT_KEY);
     } else {
-      window.localStorage.setItem(DRAFT_KEY, serializeDraft(draft));
+      window.localStorage.setItem(DRAFT_KEY, text);
     }
   } catch {
     // Ignore storage quota or private-mode errors.
   }
+  return text;
 }
 
 function clearStoredDraft() {
@@ -179,6 +181,7 @@ export default function BillForm({
   const didInitRef = useRef(false);
   const readyRef = useRef(false);
   const savedRef = useRef(false);
+  const storedRef = useRef(null); // the draft as this tab last stored it
   const savingRef = useRef(false);
   const askRef = useRef(null); // the question on the screen
   const typedPickersRef = useRef(new Set()); // lines whose item search has something typed in it
@@ -402,7 +405,7 @@ export default function BillForm({
 
   useEffect(() => {
     if (!readyRef.current || savedRef.current) return;
-    writeStoredDraft({ ...draft, unwritten: voice.clips.length });
+    storedRef.current = writeStoredDraft({ ...draft, unwritten: voice.clips.length });
   }, [draft, voice.clips.length]);
 
   const left = whatIsLeft(draft, { clips: voice.clips, adding: adding > 0, typed: Boolean(lineText.trim()) });
@@ -628,7 +631,8 @@ export default function BillForm({
       }
       if (result?.id) {
         savedRef.current = true;
-        clearStoredDraft();
+        // Another tab may have added to it since.
+        if (readStoredDraft() === storedRef.current) clearStoredDraft();
         // Replace, so Back does not reopen the filled-in form and invite a second save.
         router.replace(result.already_saved ? `/invoices/${result.id}?already=1` : `/invoices/${result.id}`);
         return;
