@@ -135,12 +135,17 @@ describe("matchLine", () => {
       ["10 doms inxify plus", ["DOMS INXIFY PLUS", "DOMS INXIFY PLUS JAR"]], // the same rate for one and for a jar
       ["10 scrap book colourd", ["SCRAP BOOK COLOURED", "SCRAP BOOK COLOURD 20/09+"]], // one spelled as said, one not
       ["10 elkos lovino ball pen", ["Elkos Lovino Ball Pen", "Elkos Lovino BallPen"]], // a ₹35 packet and a ₹5 pen
+      ["10 Montex Crown Ballpen", [3305, 3306]], // the pen at ₹16.81 and its pouch at ₹13.66
+      ["10 result register", ["Result Register Board Paper", "Result Reg High School Chawla 105.50A"]],
       ["10 kstaple remover", ["Kstaple Remover SR -500", "K. Staple Reemover SR- 100"]], // neither named in full
     ]) {
       const { status, choices } = draftLine(index, phrase);
       expect([phrase, status]).toEqual([phrase, "ask"]);
       expect(choices.map((c) => (typeof ids[0] === "number" ? c.id : c.name))).toEqual(expect.arrayContaining(ids));
     }
+    expect(draftLine(index, "10 Montex Crown Ballpen Pouch")).toMatchObject({ status: "sure", item_id: 3306, unit_price: 13.66 });
+    // A pouch for something is still not that thing.
+    expect(draftLine(index, "10 lamination pouch").choices.every((c) => /pouch/i.test(c.name))).toBe(true);
     // One more word settles it, and so does an earlier pick for the same words.
     expect(draftLine(index, "das Paras EVR Ballpen 50 pcs jar")).toMatchObject({ status: "sure", item_id: 3453 });
     const learned = buildIndex(items, [{ alias: aliasKey("Doms Inxtra Fine"), item_id: 4000 }]);
