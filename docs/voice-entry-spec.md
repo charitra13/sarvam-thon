@@ -215,7 +215,11 @@ Heard list.** Losing a second item is worse than asking.
 4. **Without a pause**, a clip is one line only if every number in it is the line's own quantity, rate or
    printed price, or is in one item's name together with the other known words. "10 doms pencil 100 marker
    rate 5" is `unsure`, and so is "10 doms pencil 12 kainchi". A name that is not in the list at all still
-   makes a row.
+   makes a row. A count right before a product or a brand starts a second thing once another was named, as in
+   "10 pen 25 marker rate 3", unless one item's name has that number and word side by side. A typed line, or
+   one added from the Heard list, isn't split for this: it asks. There any word the item list knows counts
+   as a thing. Next to anything but a product, a number of 100 or more that is no multiple of 50 can be the
+   item's code: "10 natraj 621 pencil".
 5. **Colours, sizes and measures only describe.** "Lal wali", "bada" and "75 gsm" stay with the item before
    them, also after a comma. A number right before a measure is never a quantity: "200 page copy" has none,
    "5 classmate 200 page copy" is 5, and "10 pen 200 page copy" names two products, so it is `unsure`. A
@@ -226,15 +230,26 @@ Heard list.** Losing a second item is worse than asking.
    a row nobody has seen yet.
 
 A number or a price with no name is `unsure`, not a line, and so is "nahi" or "galat" inside a longer
-line.
+line, and a clip of more than 500 characters, the most a bill line keeps.
 
 A rate that was said but can't be used ("rate ₹0", "2,50", "2 rupaye 150 paise") is left empty and shown as
 missing, never replaced by the saved rate. So is an unclear quantity: "dedh sau pachaas". An item's own
-number is never the quantity: "8628 sketch book 50 wala" has none. If paise were said and can't be read, the
-rate is empty, never the rupees alone. "Pachaas paise
-wala" is a printed price. The service writes सौ as सो, so "दो सो" is 200, but a line that starts with a
-bare सो asks. Number words inside an item's name are compared as digits, so "छः सौ इक्कीस" finds Natraj
-Pencil 621.
+number is never the quantity: "8628 sketch book 50 wala" has none. "Pachaas paise wala" is a printed price.
+The service writes सौ as सो, so "दो सो" is 200, but a line that starts with a bare सो asks. Number words
+inside an item's name are compared as digits, so "छः सौ इक्कीस" finds Natraj Pencil 621.
+
+**An amount becomes the rate only when everything beside it is accounted for.** Otherwise the rate stays
+empty, and the saved one doesn't fill it, not even after the item is picked.
+
+- It is read whole or not at all: "do rupaye pachaas paise", "2rs50p" and "do point paanch" are 2.50.
+- It is the price of one of the line's own unit. A line without a unit counts pieces, so "3 rupaye piece" and
+  "3 rupaye each" are 3, and "30 rupaye packet" is empty.
+- The words next to it are in the item's name, or say nothing about money ("rate", "ka", "ke hisaab se").
+  "Total 30 rupaye", "30 rupaye mein", "2 rupaye kam" and "advance 30 rupaye" are no rate.
+- Every other number in the line is the quantity, the printed price or in the item's name. After a bare
+  "2.50" or "10 percent" the rate is empty.
+- "10 darjan pencil 30 rupaye" is 120 at ₹30 for now. The shop still has to say whether that is the price of
+  a dozen.
 
 | Command | Said as | Effect |
 |---|---|---|
@@ -280,8 +295,9 @@ The word comparison in `lib/catalog.js` can be reused: `similar` needs exporting
 - A name said or typed exactly wins over a similar one, unless the two sound the same (Verma and Varma).
 - Initials match however they are written: "AK Traders" offers A.K. Traders.
 - A town counts only after the customer's name.
-- When a customer is chosen for a spoken name, words after it that their name or address doesn't explain go
-  to the Heard list: "party Verma Book Depot kajal white".
+- When a customer is chosen for a spoken name, the name ends at the first word that isn't in their name or
+  address. That word and all after it go to the Heard list: "party Verma Book Depot kajal white". This also
+  holds when a second unclear customer replaces the question about the first.
 - Hindi, English and misspelt forms must give the same answer. Test with invented names; the shop's real
   customer list stays out of the repo.
 
@@ -372,13 +388,14 @@ The matcher already reads a table of confirmed names, `item_aliases`, but nothin
   name has no `5/-` style price. Only 869 of 3,950 names have one. With "rubber doms 5/-" remembered
   as Doms Recit 5 Eraser, the app still asks. A remembered choice should give way only to a brand or
   product-kind conflict.
-- A pick that contradicts a number in the words is not remembered: "natraj 621 pencil" can't be learned as
-  an item without 621 while Natraj Pencil 621 exists. Nor is a pick with another printed price than the
-  one said, when the item's name has one, or with another brand or size, or when the words by themselves
-  surely mean another item.
-- Otherwise two different picks for the same words keep both, and the app asks again with both on top. A
-  pick that contradicts a number of another item of the brand doesn't count.
-  `buildIndex` already does this, and it limits the damage from one wrong pick.
+- **A pick is remembered, and used again, only when the item's name bears out what was said**: every number,
+  size, brand and colour, and every other word the item list knows, is in the name. "Natraj 621 pencil" can't
+  be learned as an item without 621. A printed price has to match when the name has one, and the words must
+  be one thing that doesn't surely mean another item.
+- A remembered pick isn't used when a quantity of 100 or more, without a unit, is a number in another item
+  that fits: "125 Fevicol SH" after a pick of the 250 gm one asks.
+- Two different picks for the same words keep both, and the app asks again with both on top. `buildIndex`
+  already does this, and it limits the damage from one wrong pick.
 
 **Done when** saying "sau rubber Doms paanch wala", picking an item and saving makes the next bill fill
 that item with no question, in either script, and picking a different item later brings the question
@@ -438,6 +455,11 @@ offline.
 - Whether Sarvam keeps the audio it receives. The pages read don't say.
 - `@ricky0123/vad-web` on a real iPhone.
 - What the 80 and 11,414 on the sample slip are. The user hasn't said.
+
+Known to put a wrong rate or quantity on a line without a question about it, all rare and all visible before
+saving: "10 kainchi poore 400 rupaye" for an item that isn't in the list (400 each), "10 pencil 30 rupaye ke"
+(30 each), "10 adhesive 270 tape" (270 read as a code), and "muft" or "atthanni" (the saved rate, after the
+item is picked).
 
 ## Sources
 
