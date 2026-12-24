@@ -297,6 +297,21 @@ describe("parseLine", () => {
     expect(read("half imperial paper")).toMatchObject({ qty: null, name: "half imperial paper" });
   });
 
+  test("a printed price in paise, or with a currency mark, is no rate", () => {
+    for (const [price, printed_price] of [["50 paise wala", 0.5], ["पचास पैसे वाला", 0.5], ["do rupaye pachaas paise wala", 2.5], ["rs.5 wala", 5], ["Rs 5 wala", 5], ["Rs. 5 wala", 5], ["₹5 wala", 5], ["₹5/-", 5], ["rs.5/-", 5], ["Rs 5/-", 5], ["5/-", 5]]) {
+      expect([price, read(`100 pen ${price}`), rateUnclear(`100 pen ${price}`)]).toEqual([price, { qty: 100, unit: null, name: "pen", printed_price, rate: null }, false]);
+    }
+    expect(read("100 pen rs 5 wala rate 3")).toMatchObject({ name: "pen", printed_price: 5, rate: 3 });
+    expect(rateUnclear("100 pen rate 5/-")).toBe(true);
+  });
+
+  test("paise that don't add up to an amount leave the rate empty", () => {
+    for (const rate of ["2.50 rs 50 paise", "2 rupaye 100 paise", "2 rupaye 150 paise", "rate do pachaas paise", "rate 2 50 paise"]) {
+      expect([rate, read(`10 pen ${rate}`).rate, rateUnclear(`10 pen ${rate}`)]).toEqual([rate, null, true]);
+    }
+    for (const [rate, value] of [["2 rupaye 50 paise", 2.5], ["rate do rupaye pachaas paise", 2.5], ["rate ₹2 50 paise", 2.5], ["rs 2 5 paise", 2.05], ["50 paise", 0.5]]) expect([rate, read(`10 pen ${rate}`).rate]).toEqual([rate, value]);
+  });
+
   test("a rate said first reads the same with rs, Rs. and the sign as with rupaye", () => {
     for (const rate of ["5 rupaye", "5 rs", "5 Rs.", "5rs", "5₹", "₹5", "Rs. 5", "rs 5", "rate 5"]) {
       expect([rate, read(`${rate} 100 pen`)]).toEqual([rate, { qty: 100, unit: null, name: "pen", printed_price: null, rate: 5 }]);
