@@ -71,13 +71,13 @@ test("the price of another unit, or of the whole line, is never the rate", () =>
     const own = { packet: "10 packet", box: "10 dabba", pcs: "10 darjan", [unit]: `10 ${word}` };
     for (const [marked, bare] of amounts.filter((_, i) => (i + k) % 2)) {
       for (const beside of [`${marked} ${word}`, `${marked} ka ${word}`, `${marked} per ${word}`, `${marked} ek ${word}`, `${word} ka ${marked}`]) {
-        check(`10 natraj 621 pencil ${beside}`, null);
+        check(`10 natraj 621 pencil ${beside}`, unit === "pcs" ? 30 : null); // it is sold in pieces
         for (const [mine, quantity] of Object.entries(own)) if (mine !== "null") check(`${quantity} natraj 621 pencil ${beside}`, mine === unit ? 30 : null);
       }
-      check(`10 natraj 621 pencil ${bare} ka ${word}`, null);
+      check(`10 natraj 621 pencil ${bare} ka ${word}`, unit === "pcs" && bare === "₹30" ? 30 : null); // else nothing says it is money
     }
     for (const quantity of ["10", "10 darjan"]) check(`${quantity} natraj 621 pencil 30/${word}`, null); // nothing says it is money
-    check(`10 darjan natraj 621 pencil ₹30/${word}`, unit === "pcs" ? 30 : null);
+    for (const quantity of ["10", "10 darjan"]) check(`${quantity} natraj 621 pencil ₹30/${word}`, unit === "pcs" ? 30 : null);
   }
   for (const word of WHOLE) {
     for (const [marked, bare] of amounts) {

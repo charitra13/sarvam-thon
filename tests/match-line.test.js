@@ -641,6 +641,19 @@ describe("draftLine and chooseItem", () => {
     expect(picked("10 fevicol 250 gram 60 rupaye", items.find(({ id }) => id === 2816))).toBeNull();
   });
 
+  test("the price of a piece is the rate of a line without a unit, when the item is sold in pieces", () => {
+    const sold = (unit) => ({ id: 1, name: "Zebrano Marker", unit, sell_price: 20 });
+    for (const end of ["3 rupaye piece", "3 rupaye nag", "3 rupaye each", "3 rupaye ek", "3 rupaye per pc", "piece ka 3 rupaye", "3 रुपये पीस"]) {
+      const row = draftLine(index, `10 zebrano marker ${end}`);
+      expect([end, chooseItem(row, sold("pc")).unit_price, chooseItem(row, sold("pcs")).unit_price]).toEqual([end, 3, 3]);
+      // Of a packet, nobody can tell. "Each" and "ek" are one of whatever is counted.
+      expect([end, chooseItem(row, sold("pkt")).unit_price]).toEqual([end, /each|ek$/.test(end) ? 3 : null]);
+      expect(draftLine(index, `10 natraj 621 pencil ${end}`)).toMatchObject({ status: "sure", item_id: 1896, qty: 10, unit: "pc", unit_price: 3, rate_from: "said" });
+    }
+    expect(draftLine(index, "10 packet natraj 621 pencil 3 rupaye piece")).toMatchObject({ unit: "packet", unit_price: null });
+    expect(draftLine(index, "10 darjan natraj 621 pencil 3 rupaye piece")).toMatchObject({ qty: 120, unit_price: 3 });
+  });
+
   test("a rate the person typed is never taken away by the words", () => {
     const [pencil, picture] = [1896, 1897].map((id) => items.find((item) => item.id === id));
     const row = draftLine(index, "10 natraj pencil poore 30 rupaye");

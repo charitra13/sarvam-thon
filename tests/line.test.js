@@ -482,10 +482,19 @@ describe("an amount that is not the price of one", () => {
   const read = (text) => { const { qty, unit, rate } = parseLine(text); return [qty, unit, rate, rate === null && rateUnclear(text)]; };
   test.each([
     "10 pencil total 30 rupaye", "10 pencil 30 rupaye total", "10 pencil kul 30", "10 pencil total rate 30", "10 pencil total ka 30 rupaye", "10 pencil sab ka 30 rupaye", "10 pencil sab milake tees rupaye", "10 pencil कुल तीस रुपये", "10 पेंसिल सब मिलाकर 30 रुपये",
-    "10 pencil 30 rupaye packet", "10 pencil 30 rupaye ka packet", "10 pencil 30 ka packet", "10 pencil 30 rupaye per dozen", "10 pencil rs 30/pkt", "10 pencil 30/packet", "10 pencil packet ka rate 30", "10 pencil packet 30 rupaye", "10 pencil 30 rupaye ek packet", "10 pencil 3 rupaye piece",
+    "10 pencil 30 rupaye packet", "10 pencil 30 rupaye ka packet", "10 pencil 30 ka packet", "10 pencil 30 rupaye per dozen", "10 pencil rs 30/pkt", "10 pencil 30/packet", "10 pencil packet ka rate 30", "10 pencil packet 30 rupaye", "10 pencil 30 rupaye ek packet",
     "10 fevicol 60 rupaye kilo", "10 fevicol kilo ka rate 60", "10 pencil 30 rupaye saikda", "10 pencil 30 रुपये दर्जन", "10 pencil 30 rupaye ke chaar", "10 pcs pencil 30 rupaye packet",
   ])("%s: no rate, and the saved one doesn't come in", (text) => {
     expect(read(text)).toEqual([10, text.includes("pcs") ? "pcs" : null, null, true]);
+  });
+  test("a line without a unit counts pieces", () => {
+    for (const end of ["3 rupaye piece", "3 rupaye pc", "3 rupaye pcs", "3 rupaye nag", "3 rupaye per piece", "3 rupaye ka piece", "3 rupaye ek piece", "piece ka rate 3", "rate 3 piece", "3 rupaye each", "3 rupaye ek", "each 3 rupaye", "ek ka 3 rupaye", "per piece 3 rupaye", "₹3/pc", "3 रुपये पीस", "3 रुपये नग", "3 रुपये एक"]) {
+      const { qty, unit, name, rate } = parseLine(`10 natraj pencil ${end}`);
+      expect([end, qty, unit, name, rate]).toEqual([end, 10, null, "natraj pencil", 3]);
+    }
+    // "30 rupaye ke" may be the price of all ten, so its words stay to be asked about.
+    expect(parseLine("10 natraj pencil 30 rupaye ke").name).toBe("natraj pencil ke");
+    expect(parseLine("natraj pencil 30 rupaye ek packet")).toMatchObject({ qty: 1, unit: "packet", rate: 30 });
   });
   test("said first", () => {
     for (const text of ["kul 30 rupaye 10 pencil", "total 30 10 pcs pencil", "30 rupaye packet pencil"]) expect([text, ...read(text).slice(2)]).toEqual([text, null, true]);
