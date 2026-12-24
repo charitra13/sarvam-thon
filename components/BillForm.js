@@ -270,15 +270,7 @@ export default function BillForm({
   // The newest question comes first, until the bill has ended and guideKey takes them from the top.
   const question = activeQuestion(draft.rows, { guideKey, pickerKey: pickerState.key });
   const questionKey = question?.key ?? null;
-  // What a lone 1, 2 or 3 would answer.
-  const ask = activeAsk(draft, { customers: allCustomers, guideKey, pickerKey: pickerState.key });
-  const customerQuestion = draft.heard_customer && {
-    name: draft.heard_customer.name,
-    choices: matchCustomer(allCustomers, draft.heard_customer.name).choices,
-    numbered: Boolean(ask && !ask.row),
-  };
-  const answers = ask && `1${ask.choices.length > 1 ? `–${ask.choices.length}` : ""}`;
-  const answerHint = ask && `${answers} for ${ask.row ? `line ${draft.rows.indexOf(ask.row) + 1}` : "customer"}`;
+  const openAsk = activeAsk(draft, { customers: allCustomers, guideKey, pickerKey: pickerState.key });
 
   const charges = draft.charges ?? [];
   const summary = useMemo(() => computeBillSummary(draft.rows, draft.charges), [draft.rows, draft.charges]);
@@ -347,7 +339,7 @@ export default function BillForm({
     draft,
     draftRef,
     change,
-    ask,
+    ask: openAsk,
     where: () => ({
       index,
       customers: allCustomers,
@@ -389,6 +381,16 @@ export default function BillForm({
     },
     onEnd: () => setStage((now) => (now === "add" ? "settle" : now)),
   });
+
+  // What a lone 1, 2 or 3 would answer. A recording that failed takes the place of the customer's choices.
+  const ask = openAsk?.customer && voice.clips.some(({ status }) => status === "failed") ? null : openAsk;
+  const customerQuestion = draft.heard_customer && {
+    name: draft.heard_customer.name,
+    choices: matchCustomer(allCustomers, draft.heard_customer.name).choices,
+    numbered: Boolean(ask?.customer),
+  };
+  const answers = ask && `1${ask.choices.length > 1 ? `–${ask.choices.length}` : ""}`;
+  const answerHint = ask && `${answers} for ${ask.row ? `line ${draft.rows.indexOf(ask.row) + 1}` : "customer"}`;
 
   useEffect(() => {
     if (!readyRef.current || savedRef.current) return;
@@ -441,7 +443,8 @@ export default function BillForm({
     else if (stage === "final") {
       if (next?.kind === "question") setStage("settle"); // it is answered in the line box
     } else {
-      if (next?.kind === "question") setGuideKey(next.key);
+      const first = left.find(({ kind }) => kind === "question");
+      if (first) setGuideKey(first.key);
       if (isInField()) return;
       if (next) goTo(next, { focus: goOnRef.current });
       else setStage("final");

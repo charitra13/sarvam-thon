@@ -17,8 +17,8 @@ export default function BillNotices({
 }) {
   const failed = clips.filter((clip) => clip.status === "failed");
   const open = [failed.length && "failed", customerQuestion && "customer", ...heard.map(() => "heard")].filter(Boolean);
-  // The choices that a 1, 2 or 3 would pick have to be in sight.
-  const now = customerQuestion?.numbered ? "customer" : left?.length ? left[0].kind : open[0];
+  // A failed recording holds back everything said after it. Then the choices that a 1, 2 or 3 would pick.
+  const now = failed.length ? "failed" : customerQuestion?.numbered ? "customer" : left?.length ? left[0].kind : open[0];
   if (!now && !micNotice && !saveError && !savedElsewhere) return null;
 
   const count = left?.length ? `${left.length} ${left.length === 1 ? "thing" : "things"} left. ` : open.length > 1 && `1 of ${open.length}. `;
@@ -28,8 +28,6 @@ export default function BillNotices({
 
   return (
     <div className="-mx-1 flex max-h-[calc(var(--seen,100svh)*0.4)] min-h-14 flex-col gap-2 overflow-y-auto px-1">
-      {micNotice && <p className={cn(box, "shrink-0", micFailed ? wrong : ask)} role={micFailed ? "alert" : "status"}>{micNotice}</p>}
-
       {now === "failed" ? (
         <div className={cn(box, "shrink-0", wrong)} role="alert">
           <p className="min-w-0 flex-[1_1_12rem]">{lead}{failed.length} {failed.length === 1 ? "recording" : "recordings"} not written. {failed[0].error}</p>
@@ -69,6 +67,8 @@ export default function BillNotices({
           {!["writing", "adding"].includes(now) && <Button variant="outline" onClick={onShowLeft}>Show</Button>}
         </div>
       )}
+
+      {micNotice && <p className={cn(box, "shrink-0", micFailed ? wrong : ask)} role={micFailed ? "alert" : "status"}>{micNotice}</p>}
 
       {savedElsewhere && (
         <div className={cn(box, "shrink-0 justify-between", wrong)} role="alert">
