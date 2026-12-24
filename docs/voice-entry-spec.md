@@ -31,8 +31,9 @@ wrong quantity, item or customer that nobody notices is worse than an extra ques
 3. **Spoken order is kept.** "Nahi, do sau" must change the line said just before it, even if its clip
    comes back from the server first. An answer goes to the question on screen when it was spoken, and a
    correction to the line that was last then. If that line is gone, was changed by hand since, or is being
-   typed in, or having its item searched, or the recording before it was discarded, the words go to the
-   Heard list. A customer picked by hand is never replaced by one said earlier, or by a late answer.
+   typed in, or having its item searched, or the recording before it was discarded after it was said, the
+   words go to the Heard list. What is said after a discard is about the line on the screen. A customer
+   picked by hand is never replaced by one said earlier, or by a late answer.
 4. **A person taps Save.** There is no spoken save.
 5. **A total is called final only when nothing is open**: no question, missing quantity or rate, clip in
    progress, failed clip, Heard entry, or customer or item search with words in it, and a customer is
