@@ -519,6 +519,41 @@ describe("words at the end that only describe the item", () => {
   });
 });
 
+describe("a size said before the product", () => {
+  const rowsOf = (text) => read(text).map((action) => (action.type === "line" ? (({ status, qty, name }) => [status, qty, name])(draftLine(index, action.text)) : [action.type]));
+  test.each(["200 page copy", "200 पेज कॉपी", "100 gm fevicol", "75 gsm A4 paper", "1 kg fevicol"])("%s: no quantity", (text) => {
+    expect(rowsOf(text)).toEqual([["ask", null, text]]);
+    expect(rowsOf(`10 doms pencil, ${text}`)).toEqual([["ask", 10, "doms pencil"], ["ask", null, text]]);
+  });
+  test("with number words, a rate or a quantity", () => {
+    expect(rowsOf("दो सौ ग्राम फेविकोल")).toEqual([["ask", null, "दो सौ ग्राम फेविकोल"]]);
+    expect(lines("200 page copy rate 40")).toEqual([["line", null, "200 page copy", null, 40]]);
+    expect(lines("200 page copy 10 pcs")).toEqual([["line", 10, "200 page copy", null, null]]);
+    expect(lines("10 200 page copy")).toEqual([["line", 10, "200 page copy", null, null]]);
+    expect(lines("दस दो सौ पेज कॉपी")).toEqual([["line", 10, "दो सौ पेज कॉपी", null, null]]);
+    expect(lines("10 packet 75 gsm A4 paper")).toEqual([["line", 10, "75 gsm A4 paper", null, null]]);
+    expect(lines("10 2 inch tape")).toEqual([["line", 10, "2 inch tape", null, null]]);
+  });
+  test("an inch tape and a page marker are things", () => {
+    for (const [text, qty, name] of [["2 inch tape", 2, "inch tape"], ["10 inch tape", 10, "inch tape"], ["10 page marker", 10, "page marker"], ["दस इंच टेप", 10, "इंच टेप"], ["10 पेज मार्कर", 10, "पेज मार्कर"]]) {
+      expect(lines(text)).toEqual([["line", qty, name, null, null]]);
+    }
+  });
+  test("with nothing named", () => {
+    for (const text of ["75 gsm", "दो सौ पेज"]) expect(read(text)).toEqual([{ type: "unsure", text }]);
+  });
+  test.each([
+    ["20 A4 75 gsm rim", 20], ["बीस ए4 75 जीएसएम रिम", 20], ["बीस ए4 पचहत्तर जीएसएम रिम", 20], ["5 classmate 200 page copy", 5], ["पाँच क्लासमेट 200 पेज कॉपी", 5], ["पाँच क्लासमेट दो सौ पेज कॉपी", 5], ["10 natraj 200 page copy", 10], ["5 classmate 200 page copy rate 40", 5],
+  ])("%s: one row, which asks", (text, qty) => {
+    expect(read(text)).toEqual([{ type: "line", text }]);
+    expect(draftLine(index, text)).toMatchObject({ qty, item_id: null });
+  });
+  // Something to count is named before the size, or two kinds of product.
+  test.each(["10 pen 200 page copy", "दस पेन दो सौ पेज कॉपी", "10 cover 200 page copy", "10 A4 rim 200 page copy", "10 A4 5 75 gsm rim", "10 classmate 200 page copy pencil", "10 doms 5 kg fevicol", "10 kainchi 5 kg gond", "10 classmate 5 inch tape"])("%s: not one row", (text) => {
+    expect(read(text)).toEqual([{ type: "unsure", text }]);
+  });
+});
+
 describe("a line without a quantity", () => {
   test.each(["natraj 621 pencil", "rubber Doms paanch wala", "रबर डोम्स रेट तीन रुपये"])("%s", (text) => {
     expect(read(text)).toEqual([{ type: "line", text }]);
