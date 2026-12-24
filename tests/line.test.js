@@ -207,6 +207,16 @@ describe("parseLine", () => {
     }
   });
 
+  test("reads the everyday spellings in Hindi script", () => {
+    const spellings = [
+      ["छे", 6], ["छै", 6], ["ग्यारा", 11], ["बारा", 12], ["तेरा", 13], ["चौदा", 14], ["पंद्रा", 15], ["सोला", 16], ["सत्रा", 17], ["अठारा", 18], ["उनीस", 19], ["पचीस", 25], ["छबीस", 26], ["बियालीस", 42], ["पैंतालिस", 45],
+      ["सतर", 70], ["असी", 80], ["बियासी", 82], ["नबे", 90], ["इक्यानबे", 91], ["बानबे", 92], ["तिरानबे", 93], ["चौरानबे", 94], ["पचानबे", 95], ["छियानबे", 96], ["सत्तानबे", 97], ["अट्ठानबे", 98], ["निन्यानबे", 99],
+    ];
+    for (const [word, value] of spellings) expect([word, read(`${word} रबर`).qty, read(`दो सौ ${word} रबर`).qty]).toEqual([word, value, 200 + value]);
+    // It can also be "No".
+    expect(read("नो रबर").qty).toBeNull();
+  });
+
   test("asks when the word after sau could be two numbers, but not for item words", () => {
     for (const word of ["tera", "sath", "sat"]) expect([word, parseLine(`do sau ${word} doms eraser`).qty]).toEqual([word, null]);
     expect(parseLine("sau pan masala")).toMatchObject({ qty: 100, name: "pan masala" });
