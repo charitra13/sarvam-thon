@@ -166,6 +166,60 @@ describe("a clip spoken before the one ahead of it came back", () => {
   });
 });
 
+describe("which line is the last one, when something before it was not clear", () => {
+  const unclear = "haan bolo bhaiya, sau natraj 621 pencil";
+  const pencil = say(EMPTY, "das natraj 621 pencil").draft;
+  const typed = (draft) => say(draft, "bees natraj 621 pencil").draft;
+  // Starts every clip on the bill as it is after the changes before it, then lets each one come back in turn.
+  const inTurn = (draft, ...steps) => {
+    const clips = [];
+    for (const step of steps) {
+      if (typeof step === "function") draft = step(draft);
+      else clips.push({ ...seen(draft), text: step });
+    }
+    clips.forEach((clip, i) => {
+      const behind = clips.slice(i + 1);
+      if (clip.text === null) skipClip(behind);
+      else ({ draft } = hear(draft, clip, clip.text, { behind, makeKey: () => `v${i}` }));
+    });
+    return [draft.rows.map((row) => row.qty), (draft.heard ?? []).map((entry) => entry.text).filter((text) => text !== "bolo bhaiya")];
+  };
+
+  test("is not known after a line typed by hand, also when the clip before had unclear words and a line", () => {
+    expect(inTurn(pencil, unclear, typed, "hata do")).toEqual([[10, 20, 100], ["hata do"]]);
+    expect(inTurn(pencil, null, "sau natraj 621 pencil", typed, "hata do")).toEqual([[10, 20, 100], ["hata do"]]);
+    expect(inTurn(EMPTY, unclear, typed, "hata do")).toEqual([[20, 100], ["hata do"]]);
+    expect(inTurn(EMPTY, "sau natraj 621 pencil", typed, "nahi do sau")).toEqual([[20, 100], ["nahi do sau"]]);
+    // Two lines typed, one after each clip.
+    const again = (draft) => ({ ...draft, rows: [...draft.rows, { ...draft.rows[0], key: "again", qty: 30 }] });
+    expect(inTurn(pencil, "sau natraj 621 pencil", typed, "pachas natraj 621 pencil", again, "hata do")).toEqual([[10, 20, 30, 100, 50], ["hata do"]]);
+  });
+
+  test("is not known after a clip that was discarded while the line ahead of it was still on its way", () => {
+    const [line, , correction] = [seen(pencil), seen(pencil), seen(pencil)];
+    skipClip([correction]);
+    const now = hear(pencil, line, "sau natraj 621 pencil", { behind: [correction] }).draft;
+    expect(hear(now, correction, "nahi do sau", { makeKey: () => "h" }).draft).toMatchObject({ rows: [{ qty: 10 }, { qty: 100 }], heard: [{ text: "nahi do sau" }] });
+  });
+
+  test("is not known when a line was typed before the correction and after an unclear clip had come back", () => {
+    const line = seen(pencil);
+    skipClip([line]);
+    const now = typed(pencil);
+    const correction = seen(now);
+    const { draft } = hear(now, line, "sau natraj 621 pencil", { behind: [correction] });
+    expect(hear(draft, correction, "nahi do sau", { makeKey: () => "h" }).draft).toMatchObject({ rows: [{ qty: 10 }, { qty: 20 }, { qty: 100 }], heard: [{ text: "nahi do sau" }] });
+  });
+
+  test("is the line said after them when nothing was typed", () => {
+    expect(inTurn(EMPTY, "sau natraj 621 pencil", "hata do")).toEqual([[], []]);
+    expect(inTurn(EMPTY, unclear, "hata do")).toEqual([[], []]);
+    expect(inTurn(pencil, unclear, "hata do")).toEqual([[10], []]);
+    expect(inTurn(pencil, null, "sau natraj 621 pencil", "nahi do sau")).toEqual([[10, 200], []]);
+    expect(inTurn(pencil, "sau natraj 621 pencil", typed, "pachas natraj 621 pencil", "hata do")).toEqual([[10, 20, 100], []]);
+  });
+});
+
 describe("a customer chosen by hand while a spoken one is on its way", () => {
   test("stays, and the spoken one becomes a question; the line said with it is added", () => {
     const now = chooseCustomer(EMPTY, customers[1], undefined);

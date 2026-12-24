@@ -1,6 +1,6 @@
 // Replies come back in any order, and someone can change the bill by hand while they are on their way.
 // This goes through every such order for every two recordings, with one hand change at every point, and an
-// even sample of those for three. All 1,190,000 take minutes: ORDERS=0/8 to ORDERS=7/8 run an eighth each.
+// even sample of those for three. All 1,580,000 take minutes: ORDERS=0/8 to ORDERS=7/8 run an eighth each.
 import { expect, test } from "bun:test";
 import { buildIndex } from "../lib/catalog.js";
 import { addLineRow, chooseCustomer, editRowQty, markCustomer, pickRowItem, removeRow } from "../lib/draft.js";
@@ -19,6 +19,7 @@ const START = { customer_id: null, rows: addLineRow(index, addLineRow(index, [],
 const SAID = {
   line: "sau natraj 621 pencil",
   question: "bees doms eraser",
+  both: "bolo bhaiya, sau natraj 621 pencil", // words that are not clear, and a line
   answer: "pehla",
   qty: "nahi do sau",
   rate: "rate nau rupaye",
@@ -116,7 +117,7 @@ async function play(kinds, order, at, hand) {
   function lastLine() {
     let lines = draft.rows.map(({ key }) => key);
     for (const clip of clips.filter((clip) => !clip.done)) {
-      if (["line", "question", "noise", "failed"].includes(clip.kind)) lines.push(clip);
+      if (["line", "question", "both", "noise", "failed"].includes(clip.kind)) lines.push(clip);
       if (clip.kind === "remove") lines = lines.filter((line) => line !== keyOf(clip.target));
     }
     return lines.at(-1);
@@ -138,6 +139,11 @@ async function play(kinds, order, at, hand) {
       const heard = (after.heard ?? []).slice((before.heard ?? []).length).map((entry) => entry.text);
       const changed = before.rows.filter((row) => !after.rows.includes(row));
       const added = after.rows.filter((row) => !before.rows.some(({ key }) => key === row.key));
+      if (clip.kind === "both") {
+        if (heard[0] !== "bolo bhaiya" || added[0]?.heard !== "sau natraj 621 pencil" || changed.length) wrong("is not all there");
+        clip.key = added[0]?.key;
+        return;
+      }
       if (heard.length) {
         if (heard[0] !== text) wrong("was heard as something else");
         if (changed.length || added.length || after.customer_id !== before.customer_id) wrong("was both heard and done");
@@ -183,7 +189,7 @@ async function play(kinds, order, at, hand) {
   }
   if (at === order.length) HANDS[hand](bill);
   // Two removals can leave no line for a third correction.
-  const isClear = !kinds.some((kind) => ["answer", "noise", "failed"].includes(kind)) && kinds.filter((kind) => kind === "remove").length < 2;
+  const isClear = !kinds.some((kind) => ["both", "answer", "noise", "failed"].includes(kind)) && kinds.filter((kind) => kind === "remove").length < 2;
   if (hand === "none" && draft.heard && isClear) problems.push("clear words were only heard");
   if (!queue.settled() || !clips.every((clip) => clip.done)) problems.push("a recording is stuck");
   return problems;
