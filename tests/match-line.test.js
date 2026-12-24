@@ -330,7 +330,7 @@ describe("matchLine", () => {
     ]) expect([heard, item_id, rememberedName(sized, { heard, item_id }) !== null]).toEqual([heard, item_id, isKept]);
     // The same size or price, or no price in the name.
     for (const [heard, name] of [
-      ["10 fevicol sh 250 gram wali", "Fevicol SH 250gm  62+"], ["10 fevicol sh bada 62 wala", "Fevicol SH 250gm  62+"], ["10 fevicol sh 0.25 kg", "Fevicol SH 250gm  62+"], ["10 fevicol sh dhai sau gram", "Fevicol SH 250gm  62+"], ["10 Parker frontier steel 750 wala", "PARKER FRONTIER ST ST GT RB MRP 750"], ["10 rubber doms 5/-", "Doms Recit 5 Eraser"],
+      ["10 fevicol sh 250 gram wali", "Fevicol SH 250gm  62+"], ["10 fevicol sh bada 62 wala", "Fevicol SH 250gm  62+"], ["10 fevicol sh 0.25 kg", "Fevicol SH 250gm  62+"], ["10 fevicol sh dhai sau gram", "Fevicol SH 250gm  62+"], ["10 Parker frontier ST GT 750 wala", "PARKER FRONTIER ST ST GT RB MRP 750"], ["10 rubber doms 5/-", "Doms Recit 5 Eraser"],
     ]) {
       expect([heard, rememberedName(index, { heard, item_id: id(name) })]).not.toEqual([heard, null]);
       expect([heard, next(heard, id(name))]).toMatchObject([heard, { status: "sure", item_id: id(name) }]);
@@ -352,6 +352,30 @@ describe("matchLine", () => {
     // Learned by an earlier version.
     const [blue, big] = ["Disney Gel Blue", "CHAWLA MAP (Big)"].map((name) => items.find((item) => item.name === name).id);
     for (const [heard, item_id] of [["disney gel black", blue], ["chawla map small", big]]) expect([heard, draftLine(buildIndex(items, [{ alias: aliasKey(heard), item_id }]), `10 ${heard}`).item_id]).not.toEqual([heard, item_id]);
+  });
+
+  test("a pick is remembered only when every word the catalogue knows is in its name", () => {
+    const id = (name) => items.find((item) => item.name === name).id;
+    for (const [heard, name] of [
+      ["10 doms white board marker", "DOMS MAGNETIC WHITE BOARD DUSTER"], ["10 pentonic pen 10 wala", "RORITO FIBER POINT PEN 10/-"], ["10 doms jumbo pencil", "DOMS JUMBO WAX CRAYONS 12 SHADE"], ["10 doms fusion pencil 5 wala", "Doms Karbon Pencil"],
+      ["दस डोम्स व्हाइट बोर्ड मार्कर", "DOMS MAGNETIC WHITE BOARD DUSTER"], ["10 natraj HB pencil", "NATRAJ PICTURE PENCIL"],
+      ["10 नटराज पेंसिल ६२१एचबी", "NATRAJ PICTURE PENCIL"], ["10 natraj pencil no६२१", "NATRAJ PICTURE PENCIL"], ["10 फेविकोल एसएच २५०ग्राम", "Fevicol SH 125gm  33+"], ["10 natraj scale १५cm", "Natraj Scale 30cm   12/-"],
+    ]) expect([heard, rememberedName(index, { heard, item_id: id(name) })]).toEqual([heard, null]);
+    // Words that no item has say nothing.
+    for (const [heard, name] of [["10 fevicol sh bittu wali", "Fevicol SH 250gm  62+"], ["10 rubber doms 5/-", "Doms Recit 5 Eraser"], ["10 फेविकोल एसएच २५०ग्राम", "Fevicol SH 250gm  62+"], ["दस नटराज पिक्चर पेंसिल", "NATRAJ PICTURE PENCIL"], ["10 natraj picture pencil lal wali", "NATRAJ PICTURE PENCIL"]]) {
+      expect([heard, rememberedName(index, { heard, item_id: id(name) })]).not.toEqual([heard, null]);
+    }
+  });
+
+  test("a remembered pick waits when the quantity is another item's number", () => {
+    const [big, small] = [2817, 2816]; // Fevicol SH 250gm and 125gm
+    const learned = (item_id) => buildIndex(items, [{ alias: rememberedName(index, { heard: "10 Fevicol SH", item_id }), item_id }]);
+    for (const [item_id, heard] of [[big, "125 Fevicol SH"], [big, "एक सौ पच्चीस Fevicol SH"], [small, "250 Fevicol SH"]]) {
+      const row = draftLine(learned(item_id), heard);
+      expect([heard, row.status]).toEqual([heard, "ask"]);
+      expect(chooseItem(row, items.find((item) => item.id === item_id)).qty).toBe(Number(heard.split(" ")[0]) || 125);
+    }
+    for (const [heard, qty] of [["20 Fevicol SH", 20], ["200 Fevicol SH", 200], ["125 pcs Fevicol SH", 125]]) expect([heard, draftLine(learned(big), heard)]).toMatchObject([heard, { status: "sure", item_id: big, qty }]);
   });
 
   test("a picked line with no words has nothing to remember", () => {

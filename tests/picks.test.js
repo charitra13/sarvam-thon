@@ -1,7 +1,7 @@
 // What a person's pick does to a line and what is remembered of it, on every item of the shop's list and not on examples.
 import { expect, test } from "bun:test";
-import { aliasKey, buildIndex } from "../lib/catalog.js";
-import { numbersInDigits, parseLine } from "../lib/line.js";
+import { aliasKey, buildIndex, saysOnly, tokens } from "../lib/catalog.js";
+import { isMeasure, numbersInDigits, parseLine } from "../lib/line.js";
 import { chooseItem, draftLine, rememberedName } from "../lib/match.js";
 import rows from "./fixtures/catalog.json";
 
@@ -63,6 +63,30 @@ test("never with another colour or size word", () => {
     }
   }
   expect(said).toBeGreaterThan(3000);
+  expect(wrong).toEqual([]);
+}, 60000);
+
+test("never with one word swapped for another the catalogue knows", () => {
+  // Hindi colours and sizes say nothing where the name has none: "doms pencil lal wali".
+  const HINDI = /^(?:lal|neel[ai]|kal[ai]|har[ai]|peel[ai]|safed|gulabi|bad[aie]|ch?hot[aie]|mot[aie]|patl[aie])$/;
+  const words = [...index.vocab.values()].map(({ tok }) => tok.word).filter((word) => /^[a-z]{4,}$/.test(word) && !HINDI.test(word)).filter((_, i, all) => i % Math.floor(all.length / 400) === 0);
+  const wrong = [];
+  let said = 0;
+  items.forEach((item, i) => {
+    const name = item.name.split(" ").slice(0, 3);
+    for (let k = 0; k < 3; k++) {
+      const at = (i + k) % name.length;
+      const other = words[(i * 7 + k * 131) % words.length];
+      // The same word in another spelling is no swap.
+      if (!/[a-z]{3}/i.test(name[at]) || saysOnly(tokens(other), tokens(item.name))) continue;
+      const heard = `10 ${name.with(at, other).join(" ")}`;
+      // "10 rolls cello tape" is a quantity, and "ganpati 17x27 inch" the 17x27 one.
+      if (parseLine(heard).unit || ["number", "walle"].includes(other) || (isMeasure(other) && /\d$/.test(name[at - 1]))) continue;
+      said += 1;
+      if (kept(heard, item)) wrong.push([heard, item.name]);
+    }
+  });
+  expect(said).toBeGreaterThan(9000);
   expect(wrong).toEqual([]);
 }, 60000);
 
