@@ -246,6 +246,30 @@ describe("matchLine", () => {
     expect(wrong).toEqual([]);
   }, 60000);
 
+  test("the number an item's own name starts with is no quantity", () => {
+    const own = items.map(({ name }) => ({ ...parseLine(name), name })).filter(({ qty, unit }) => qty !== null && unit === null);
+    const rows = own.map(({ name }) => draftLine(index, name)).filter(({ status }) => status === "sure");
+    expect(rows.length).toBeGreaterThan(80);
+    expect(rows.filter(({ qty }) => qty !== null)).toEqual([]);
+    for (const [heard, qty, item_id] of [
+      ["8628 sketch book 50 wala", null, 1502], ["72 duster johny", null, 1499], ["बहत्तर DUSTER JOHNY", null, 1499], ["72 duster johny rate 6", null, 1499], ["saat fero walle hand written notes", null, 640],
+      ["10 8628 sketch book 50 wala", 10, 1502], ["72 pcs duster johny", 72, 1499], ["72 72 duster johny", 72, 1499], ["50 duster johny", 50, 1499],
+    ]) expect([heard, draftLine(index, heard)]).toMatchObject([heard, { qty, item_id }]);
+    expect(draftLine(index, "72 pencil").qty).toBe(72);
+  });
+
+  test("nor when a person picks the item, and it is remembered with its number", () => {
+    const [sketch, plain] = [1502, 1804].map((id) => items.find((item) => item.id === id));
+    const row = draftLine(index, "8628 sketch book");
+    expect(row).toMatchObject({ status: "ask", qty: 8628 });
+    expect(chooseItem(row, sketch)).toMatchObject({ qty: null, name: sketch.name });
+    expect(chooseItem({ ...row, qty: 5 }, sketch).qty).toBe(5); // typed since
+    expect(chooseItem({ ...chooseItem(row, sketch), qty: 8628 }, sketch).qty).toBe(8628); // typed, and the page opened again
+    expect(chooseItem(draftLine(index, "72 duster"), plain).qty).toBe(72);
+    expect(rememberedName(index, { heard: "8628 sketch book", item_id: 1502 })).toBe("8628 sketc buk");
+    expect(rememberedName(index, { heard: "72 sketch book", item_id: 1502 })).toBe("sketc buk");
+  });
+
   test("a pick is not remembered against the price or the brand that was said", () => {
     const next = (heard, item_id) => draftLine(buildIndex(items, [{ alias: aliasKey(numbersInDigits(heard.replace(/^\S+ /, ""))), item_id }]), heard);
     for (const [heard, item_id] of [["10 shivalal copy 25/-", 2048], ["दस शिवालाल कॉपी पच्चीस वाली", 2048], ["10 doms eraser 5/-", 1429], ["10 classmate copy 100pg", 2048], ["10 luxor pencil dark", 1896]]) {
