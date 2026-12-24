@@ -46,6 +46,7 @@ const BillRow = memo(function BillRow({
   const [rateText, setRateText] = useState(row.unit_price == null ? "" : String(row.unit_price));
   const qtyInputRef = useRef(null);
   const rateInputRef = useRef(null);
+  const removeButtonRef = useRef(null);
   const rowElRef = useRef(null);
 
   useEffect(() => {
@@ -53,6 +54,7 @@ const BillRow = memo(function BillRow({
       el: rowElRef.current,
       qtyInput: qtyInputRef.current,
       rateInput: rateInputRef.current,
+      removeButton: removeButtonRef.current,
     });
     return () => registerRowEl(row.key, null);
   }, [row.key, registerRowEl]);
@@ -195,6 +197,7 @@ const BillRow = memo(function BillRow({
         </div>
 
         <Button
+          ref={removeButtonRef}
           variant="ghost"
           size="icon"
           // Touch browsers snap a tap to a button up to 16px away, so on a narrow screen it keeps that far from the amount.

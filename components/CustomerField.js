@@ -30,6 +30,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
   const inputRef = useRef(null);
   const nameRef = useRef(null);
   const phoneRef = useRef(null);
+  const changeRef = useRef(null);
   const requestRef = useRef(null); // the customer being added, until someone chooses otherwise
   const listRef = useActiveInView(activeIdx, query);
 
@@ -171,6 +172,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
         e.preventDefault();
         setEditing(false);
         setQuery("");
+        requestAnimationFrame(() => changeRef.current?.focus());
       }
     }
   }
@@ -245,7 +247,7 @@ export default function CustomerField({ ref, id, customer, customers, whileAddin
             <span className="font-semibold wrap-anywhere">{customer.name}</span>
             <span className="text-muted-foreground tabular-nums wrap-anywhere">{customerDetail(customer)}</span>
           </div>
-          <Button variant="ghost" size="sm" className="text-brand" onClick={search}>Change</Button>
+          <Button ref={changeRef} variant="ghost" size="sm" className="text-brand" onClick={search}>Change</Button>
         </div>
       )}
 

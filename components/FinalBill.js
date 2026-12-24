@@ -81,7 +81,7 @@ export default function FinalBill({ ref, final, left, customer, summary, charges
       )}
 
       {charges.length < MAX_CHARGES && (
-        <Button variant="outline" className="self-start" onClick={onAddCharge}><PlusIcon />Add extra charge</Button>
+        <Button variant="outline" className="self-start" data-add-charge onClick={onAddCharge}><PlusIcon />Add extra charge</Button>
       )}
 
       {final && summary.round_off !== 0 && (

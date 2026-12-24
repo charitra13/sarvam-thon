@@ -106,6 +106,12 @@ function mergeById(base, extra) {
   return [...seen.values()];
 }
 
+// Where to go when one of a list is removed: the one after it, or else the one before.
+function keyBeside(list, key) {
+  const at = list.findIndex((entry) => entry.key === key);
+  return (list[at + 1] ?? list[at - 1])?.key;
+}
+
 function describeAdded(row) {
   const name = row.name || row.heard;
   if (row.status === "ask") return `Added: ${name}. Needs an answer, ${row.choices.length} choices. Type 1 to ${row.choices.length} and press Enter to pick.`;
@@ -174,6 +180,7 @@ export default function BillForm({
   const draftRef = useRef(draft);
   // Whoever last added something by voice should not get the phone's keyboard.
   const byVoiceRef = useRef(false);
+  const pointerRef = useRef(null); // "touch" or "mouse" for the last press, null for a key
   const touchedAtRef = useRef(0);
   const mayScrollRef = useRef(true); // only a spoken change can be told not to
   const showKeyRef = useRef(null);
@@ -198,6 +205,7 @@ export default function BillForm({
   const dockRef = useDock((grown) => {
     if (stage !== "final" && isEndInView(grown)) window.scrollBy(0, grown);
   });
+  const resetRef = useRef(null); // Start over, or Keep once it asks
   const lastQuestionRef = useRef(null);
   const [inField, setInField] = useState(false);
 
@@ -279,8 +287,19 @@ export default function BillForm({
   const charges = draft.charges ?? [];
   const summary = useMemo(() => computeBillSummary(draft.rows, draft.charges), [draft.rows, draft.charges]);
 
+  const mayOpenKeyboard = () => !byVoiceRef.current || pointerRef.current !== "touch";
   const focusLineBox = useCallback(() => {
-    if (!byVoiceRef.current) requestAnimationFrame(() => lineInputRef.current?.focus());
+    if (mayOpenKeyboard()) requestAnimationFrame(() => lineInputRef.current?.focus());
+  }, []);
+
+  // For a button that goes away with the focus on it. A tap must not open the phone's keyboard or move the page.
+  const passFocus = useCallback((find) => {
+    // Without its last line a final bill goes back to the line box, which is there a frame later.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const el = find();
+      if (pointerRef.current !== "touch" || !el?.matches("input")) el?.focus({ preventScroll: Boolean(pointerRef.current) });
+    }));
   }, []);
 
   // After a tap on something in a row that then goes away.
@@ -301,6 +320,7 @@ export default function BillForm({
 
   useEffect(() => {
     const touched = (event) => {
+      if (event.type === "pointerdown" || event.type === "keydown") pointerRef.current = event.pointerType ?? null;
       if (event.type === "wheel" || event.type === "touchmove" || linesRef.current?.contains(event.target)) touchedAtRef.current = Date.now();
     };
     const listeners = new AbortController();
@@ -511,10 +531,12 @@ export default function BillForm({
   }, [changeRow, closePicker, announce, focusAfter]);
 
   const handleRemove = useCallback((key) => {
+    const beside = keyBeside(draftRef.current.rows, key);
     change((prev) => ({ ...prev, rows: removeRow(prev.rows, key) }));
     closePicker(key);
     announce("Removed line.");
-  }, [change, closePicker, announce]);
+    passFocus(() => rowRefs.current.get(beside)?.removeButton ?? lineInputRef.current);
+  }, [change, closePicker, announce, passFocus]);
 
   function submitLine() {
     byVoiceRef.current = false;
@@ -538,8 +560,26 @@ export default function BillForm({
     });
   }
 
-  const dismissHeard = (key) => change((prev) => ({ ...prev, heard: prev.heard.filter((entry) => entry.key !== key) }));
-  const dismissCustomerQuestion = () => change((prev) => ({ ...prev, heard_customer: null }));
+  function handleRemoveCharge(key) {
+    const beside = keyBeside(charges, key);
+    setCharges((list) => list.filter((charge) => charge.key !== key));
+    passFocus(() => finalRef.current?.querySelector(beside ? `[data-charge="${beside}"] button` : "[data-add-charge]") ?? lineInputRef.current);
+  }
+
+  function dismissHeard(key) {
+    change((prev) => ({ ...prev, heard: prev.heard.filter((entry) => entry.key !== key) }));
+    passFocus(() => lineInputRef.current);
+  }
+
+  function dismissCustomerQuestion() {
+    change((prev) => ({ ...prev, heard_customer: null }));
+    passFocus(() => lineInputRef.current);
+  }
+
+  function askReset(asking) {
+    setConfirmReset(asking);
+    passFocus(() => resetRef.current);
+  }
 
   // Leaves nothing of the bill before: not its open forms, and not recordings still on their way.
   function startBill(fresh) {
@@ -562,7 +602,7 @@ export default function BillForm({
     startBill(createDraft({ defaultDate, customerId: null, saveKey: makeUuid(), makeKey: makeRowKey }));
     setLineText("");
     announce("Started a new empty bill.");
-    if (!byVoiceRef.current) requestAnimationFrame(() => document.getElementById(customerInputId)?.focus());
+    if (mayOpenKeyboard()) requestAnimationFrame(() => document.getElementById(customerInputId)?.focus());
   }
 
   function handleAcceptConflict() {
@@ -693,10 +733,10 @@ export default function BillForm({
               <>
                 <span>Clear everything typed?</span>
                 <Button variant="destructive" onClick={handleStartOver}>Yes, start over</Button>
-                <Button variant="outline" onClick={() => setConfirmReset(false)}>Keep editing</Button>
+                <Button ref={resetRef} variant="outline" onClick={() => askReset(false)}>Keep editing</Button>
               </>
             ) : (
-              <Button variant="outline" onClick={() => setConfirmReset(true)}>Start over</Button>
+              <Button ref={resetRef} variant="outline" onClick={() => askReset(true)}>Start over</Button>
             )}
           </div>
         </div>
@@ -821,11 +861,11 @@ export default function BillForm({
           {confirmReset ? (
             <>
               <span>Clear this bill?</span>
-              <Button variant="outline" onClick={() => setConfirmReset(false)}>Keep</Button>
+              <Button ref={resetRef} variant="outline" onClick={() => askReset(false)}>Keep</Button>
               <Button variant="destructive" onClick={handleStartOver}>Clear bill</Button>
             </>
           ) : (
-            <Button variant="ghost" className="text-muted-foreground" onClick={() => setConfirmReset(true)}>Start over</Button>
+            <Button ref={resetRef} variant="ghost" className="text-muted-foreground" onClick={() => askReset(true)}>Start over</Button>
           )}
         </div>
       )}
@@ -840,7 +880,7 @@ export default function BillForm({
           charges={charges}
           onAddCharge={handleAddCharge}
           onEditCharge={(key, edit) => setCharges((list) => list.map((charge) => (charge.key === key ? { ...charge, ...edit } : charge)))}
-          onRemoveCharge={(key) => setCharges((list) => list.filter((charge) => charge.key !== key))}
+          onRemoveCharge={handleRemoveCharge}
         />
       )}
 
