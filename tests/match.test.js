@@ -1,7 +1,7 @@
 // Finding the items a spoken or typed description could mean.
 // tests/fixtures/catalog.json is the full 3,950-item shop catalog (ids, names, units, list prices; no cost or stock).
 import { describe, expect, test } from "bun:test";
-import { aliasKey, aliasLearnable, buildIndex, findCandidates, lookalikes } from "../lib/catalog.js";
+import { aliasKey, aliasLearnable, buildIndex, findCandidates, kindSet, lookalikes, tokens } from "../lib/catalog.js";
 import rows from "./fixtures/catalog.json";
 
 const items = rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name, category, unit, sell_price }));
@@ -52,6 +52,16 @@ describe("candidate retrieval", () => {
     const learned = buildIndex(items, [{ alias: aliasKey("पोसम डोम ब्लन"), item_id: 1750 }]);
     expect(findCandidates(learned, "पोसम डोम ब्लन")).toMatchObject({ alias: 1750 });
     expect(findCandidates(learned, "पोसम डोम ब्लन").candidates[0].item.id).toBe(1750);
+  });
+
+  test("a word that every object has is only a word", () => {
+    for (const word of ["constructor", "toString", "hasOwnProperty", "__proto__", "valueOf"]) {
+      expect(aliasKey(word)).not.toMatch(/nativ|objekt/);
+      expect(() => findCandidates(index, `${word} pencil`)).not.toThrow();
+    }
+    expect(aliasKey("constructor")).toBe("konstruktor");
+    expect(tokens("constructor pencil").map((t) => t.word)).toEqual(["constructor", "pencil"]);
+    expect(kindSet(tokens("constructor"))).toEqual(new Set(["konstruktor"]));
   });
 
   test("alias keys preserve explicit pack and size distinctions", () => {
