@@ -23,11 +23,15 @@ wrong quantity, item or customer that nobody notices is worse than an extra ques
 ## Rules that decide arguments
 
 1. **Nothing spoken disappears silently.** Every clip ends as a row, a change to the bill, an entry in
-   the Heard list, or a failed clip with Retry and Discard.
+   the Heard list, or a failed clip with Retry and Discard. A clip with no words in it gets a quiet note
+   that blocks nothing, because shop noise makes many of them. Recordings lost by leaving the page are
+   counted and mentioned on return.
 2. **Uncertain means ask.** Voice goes through the same `draftLine` as typing. No language model picks
    items, customers, quantities or rates.
 3. **Spoken order is kept.** "Nahi, do sau" must change the line said just before it, even if its clip
-   comes back from the server first.
+   comes back from the server first. An answer goes to the question on screen when it was spoken, and a
+   correction to the line that was last then. If that line is gone, was changed by hand since, or is being
+   typed in, or the recording before it was discarded, the words go to the Heard list.
 4. **A person taps Save.** There is no spoken save.
 5. **A total is called final only when nothing is open**: no question, missing quantity or rate, clip in
    progress, failed clip or Heard entry, and a customer is chosen.
@@ -53,6 +57,9 @@ a long bill; tapping it opens the customer picker.
   listening; a hold says "Hold again to speak".
 - The button shows its state in words as well as colour: Speak, Listening, Writing. It says Listening
   only once the microphone is really on, so the first word is not cut off.
+- Holding on the final bill goes back to the composer, then returns with the new line.
+- The mic gives up after 2 minutes of loading, 8 seconds without sound from the device, or 5 seconds
+  trying to stop, and is always released.
 - On computers F2 does the same as the button, tap and hold, also while typing in the line box. Only
   Ctrl+K and ⌘K are taken today.
 - Phones and tablets get a large mic button. Tablets and computers show quantity, rate and amount in
@@ -65,8 +72,8 @@ minutes count from the last clip that did something, so shop chatter doesn't kee
 ### Unsure items
 
 Listening never stops for a question. The row is marked, and "pehla", "doosra" or a tap answers it at
-any time. After ending, the app goes through what is left from the top, using the `guideKey` order that
-Save uses today, then asks for the customer if there is none.
+any time. After ending, and once every recording is on the bill, the app goes through what is left one
+thing at a time with a count, then asks for the customer if there is none.
 
 ### Customer
 
@@ -158,9 +165,12 @@ stationery item (579) from `tests/fixtures/catalog.json`:
 
 | What was said | Right item, no question | Different item, no question | Asked |
 |---|---|---|---|
-| Full name | 560 | 0 | 19 |
-| First 3 words | 338 | 9 | 232 |
-| First 2 words | 207 | 4 | 368 |
+| Full name | 523 (was 560) | 0 | 56 (was 19) |
+| First 3 words | 310 (was 338) | 1 (was 9) | 268 (was 232) |
+| First 2 words | 188 (was 207) | 0 (was 4) | 391 (was 368) |
+
+The earlier figures are from before the app asked whenever another item with a different rate, unit or
+pack also fits. "Doms Y1 pencil" could be ₹2.41 or a ₹258 box.
 
 People shorten names, and answering a question on most lines would make voice slower than paper. So
 remembered choices matter as much as the microphone.
@@ -185,6 +195,10 @@ Keep logic in pure modules with tests, and `BillForm.js` (already about 1,000 li
 
 A number or a price with no name is `unsure`, not a line, and so is "nahi" or "galat" inside a longer
 line. "Party" and a line said in one breath become two actions.
+
+A rate that was said but can't be used ("rate ₹0", "2,50") is left empty and shown as missing, never
+replaced by the saved rate. Number words inside an item's name are compared as digits, so "छः सौ इक्कीस"
+finds Natraj Pencil 621.
 
 1. **Strip fillers** from the start (haan, achha, aur, phir, bhaiya, ok) and end (likh do, likho), in
    both scripts, along with closing punctuation.
@@ -327,7 +341,9 @@ The matcher already reads a table of confirmed names, `item_aliases`, but nothin
   name has no `5/-` style price. Only 869 of 3,950 names have one. With "rubber doms 5/-" remembered
   as Doms Recit 5 Eraser, the app still asks. A remembered choice should give way only to a brand or
   product-kind conflict.
-- Two different picks for the same words keep both, and the app asks again with both on top.
+- A pick that contradicts a number in the words is not remembered: "natraj 621 pencil" can't be learned as
+  an item without 621 while Natraj Pencil 621 exists.
+- Otherwise two different picks for the same words keep both, and the app asks again with both on top.
   `buildIndex` already does this, and it limits the damage from one wrong pick.
 
 **Done when** saying "sau rubber Doms paanch wala", picking an item and saving makes the next bill fill
