@@ -588,6 +588,23 @@ describe("a second count in English words, or joined to its product", () => {
   });
 });
 
+describe("a count right before a product, when one was named already", () => {
+  test.each([
+    "10 pen 25 marker rate 3", "दस पेन पच्चीस मार्कर रेट तीन", "10 pen twenty-five marker rate three", "10 pen twenty five marker", "10 pen 20marker rate 3", "10 pen 20pcs marker rate 3", "10 pencil 20scale rate 3", "10 pen 20file rate 3", "10 मार्कर 25 पेन",
+    "10 cello marker 25 pen", "10 pen 5 wala 25 marker", "10 pen lal 25 marker neela", "10 rubber 25 eraser", "10 glue 5 stick",
+  ])("%s: not one row", (text) => {
+    expect(read(text)).toEqual([{ type: "unsure", text }]);
+  });
+  test("starts a line after a pause", () => {
+    expect(read("10 pen, 20marker rate 3").map(({ type, text }) => [type, draftLine(index, text).qty])).toEqual([["line", 10], ["line", 20]]);
+  });
+  test("is the item's own when its name has the two next to each other", () => {
+    const own = buildIndex([...rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name, category, unit, sell_price })), { id: 90001, name: "Doms Eraser 2 Pencil Combo", unit: "pc", sell_price: 20 }]);
+    for (const text of ["10 doms eraser 2 pencil combo", "10 doms eraser do pencil combo"]) expect([text, readSpoken(text, { index: own })]).toEqual([text, [{ type: "line", text }]]);
+    for (const text of ["10 cello wb marker pen 25/-", "10 cello wb marker pen 25 wala", "10 cello wb marker pen", "10 FLAIR SWITCH ERASER 1PCS POUCH", "10 FLAIR SWITCH ERASER 1PCS POUCH bada", "10 natraj 621 pencil", "10 doms pencil 12 shades", "10 pen 100 wala marker"]) expect([text, read(text).map(({ type }) => type)]).toEqual([text, ["line"]]);
+  });
+});
+
 test("a clip longer than a bill can hold is only heard", () => {
   const long = (n) => `10 natraj pencil ${"bada ".repeat(100)}`.slice(0, n - 7) + " rate 0";
   expect(read(long(500)).map(({ type }) => type)).toEqual(["line"]);
