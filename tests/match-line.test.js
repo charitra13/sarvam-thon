@@ -242,7 +242,17 @@ describe("matchLine", () => {
     }
     expect(draftLine(index, "twenty one side 9x13 118")).toMatchObject({ qty: null, choices: [{ id: 3382 }, {}] });
     expect(draftLine(index, "sau bahattar natraj pencil 621")).toMatchObject({ qty: 172, item_id: 1896 });
-    expect(draftLine(index, "do lakh natraj pencil 621")).toMatchObject({ qty: 200000, item_id: 1896 });
+    // "Lac" is the item's word in any order. Otherwise a lakh in words is a slip, or only a person can say so.
+    for (const phrase of ["das Lac Chapda Stick", "10 lac 200gm stick", "10 lac chapda 200gm", "दस लाख चपड़ा स्टिक 200gm"]) {
+      const row = draftLine(index, phrase);
+      expect([phrase, (row.item_id ? row : chooseItem(row, items.find(({ id }) => id === 1062))).qty]).toEqual([phrase, 10]);
+    }
+    const lac = draftLine(index, "10 lac chapda");
+    expect(lac).toMatchObject({ status: "ask", qty: null });
+    expect(chooseItem(lac, items.find(({ id }) => id === 1062)).qty).toBe(10);
+    expect(chooseItem(lac, items.find(({ id }) => id === 1896)).qty).toBeNull();
+    for (const phrase of ["do lakh natraj pencil 621", "do lakh pcs natraj pencil 621", "natraj pencil 621 do lakh pcs"]) expect([phrase, draftLine(index, phrase)]).toMatchObject([phrase, { qty: null, item_id: 1896 }]);
+    expect(draftLine(index, "200000 natraj pencil 621").qty).toBe(200000);
     expect(draftLine(index, "sau bahattar pcs duster johny").qty).toBe(172);
   });
 
@@ -265,6 +275,7 @@ describe("matchLine", () => {
     expect(rows.filter(({ qty }) => qty !== null)).toEqual([]);
     for (const [heard, qty, item_id] of [
       ["8628 sketch book 50 wala", null, 1502], ["72 duster johny", null, 1499], ["बहत्तर DUSTER JOHNY", null, 1499], ["72 duster johny rate 6", null, 1499], ["saat fero walle hand written notes", null, 640],
+      ["7358 Doms HX Spiral", null, items.find(({ name }) => /^Doms HX Spiral/i.test(name)).id], ["72 natraj 621 pencil", 72, 1896], ["621 natraj 621 pencil", 621, 1896],
       ["10 8628 sketch book 50 wala", 10, 1502], ["72 pcs duster johny", 72, 1499], ["72 72 duster johny", 72, 1499], ["50 duster johny", 50, 1499],
     ]) expect([heard, draftLine(index, heard)]).toMatchObject([heard, { qty, item_id }]);
     expect(draftLine(index, "72 pencil").qty).toBe(72);
@@ -280,6 +291,10 @@ describe("matchLine", () => {
     expect(chooseItem(draftLine(index, "72 duster"), plain).qty).toBe(72);
     expect(rememberedName(index, { heard: "8628 sketch book", item_id: 1502 })).toBe("8628 sketc buk");
     expect(rememberedName(index, { heard: "72 sketch book", item_id: 1502 })).toBe("sketc buk");
+    const pencil = items.find(({ id }) => id === 1896);
+    expect(chooseItem(draftLine(index, "621 natraj pencil"), pencil).qty).toBeNull();
+    expect(rememberedName(index, { heard: "621 natraj pencil", item_id: 1896 })).toBe("621 natraj pensil");
+    expect(chooseItem(draftLine(index, "100 natraj pencil"), pencil).qty).toBe(100);
   });
 
   test("a pick is not remembered against the price or the brand that was said", () => {

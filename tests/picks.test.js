@@ -1,8 +1,8 @@
-// What may be remembered of a person's picks, on every item of the shop's list and not on examples.
+// What a person's pick does to a line and what is remembered of it, on every item of the shop's list and not on examples.
 import { expect, test } from "bun:test";
 import { aliasKey, buildIndex } from "../lib/catalog.js";
 import { numbersInDigits, parseLine } from "../lib/line.js";
-import { draftLine, rememberedName } from "../lib/match.js";
+import { chooseItem, draftLine, rememberedName } from "../lib/match.js";
 import rows from "./fixtures/catalog.json";
 
 const items = rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name: name.replace(/\s+/g, " ").trim(), category, unit, sell_price }));
@@ -43,6 +43,27 @@ test("never with another brand", () => {
     }
   }
   expect(said).toBeGreaterThan(4000);
+  expect(wrong).toEqual([]);
+}, 60000);
+
+test("a number of the item's own name is never its quantity, and a quantity before the whole name is", () => {
+  const wrong = [];
+  let said = 0;
+  const quantity = (heard, item) => {
+    const row = draftLine(index, heard);
+    return row.item_id === item.id ? row.qty : chooseItem(row, item).qty;
+  };
+  for (const item of items) {
+    if (!/\d{3}/.test(item.name)) continue;
+    if (quantity(`10 ${item.name}`, item) !== 10) wrong.push([item.name, "10"]);
+    for (const { 0: number, index: at } of item.name.matchAll(/(?<![\d.])[1-9]\d{2,}(?![\d.]*\d)/g)) {
+      const heard = `${number} ${item.name.slice(0, at)} ${item.name.slice(at + number.length)}`;
+      if (parseLine(heard).unit) continue; // "102 Pkt Notebook" is 102 packets
+      said += 1;
+      if (quantity(heard, item) !== null) wrong.push([heard, item.name]);
+    }
+  }
+  expect(said).toBeGreaterThan(1200);
   expect(wrong).toEqual([]);
 }, 60000);
 

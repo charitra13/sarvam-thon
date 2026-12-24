@@ -151,7 +151,7 @@ describe("parseLine", () => {
     expect(parseLine("ninyanve doms eraser")).toMatchObject({ qty: 99, name: "doms eraser" });
     expect(parseLine("सत्तावन doms eraser")).toMatchObject({ qty: 57, name: "doms eraser" });
     expect(parseLine("अठहत्तर doms eraser")).toMatchObject({ qty: 78, name: "doms eraser" });
-    expect(parseLine("ek lakh doms eraser")).toMatchObject({ qty: 100000, name: "doms eraser" });
+    expect(parseLine("ek lakh doms eraser")).toMatchObject({ qty: null, name: "doms eraser" }); // no quantity to fill in from words
     expect(parseLine("tin box doms crayons")).toMatchObject({ qty: null, unit: null, name: "tin box doms crayons" });
     expect(parseLine("10 camlin 2 p ink")).toMatchObject({ qty: 10, name: "camlin 2 p ink", rate: null });
   });
@@ -297,7 +297,7 @@ describe("parseLine", () => {
     expect(read("2 sau doms eraser")).toMatchObject({ qty: 200, name: "doms eraser" });
     expect(read("sau Four Flap File Delux")).toMatchObject({ qty: null, name: "sau Four Flap File Delux" });
     expect(read("100 Lac Stick")).toMatchObject({ qty: null, name: "100 Lac Stick" });
-    expect(read("2 lakh doms eraser")).toMatchObject({ qty: 200000, name: "doms eraser" });
+    expect(read("2 lakh doms eraser")).toMatchObject({ qty: null, name: "doms eraser" });
     expect(read("one hundred four doms eraser")).toMatchObject({ qty: 104, name: "doms eraser" });
   });
 

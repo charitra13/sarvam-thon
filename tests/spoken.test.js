@@ -71,7 +71,8 @@ describe("a quantity said twice", () => {
     expect(parseLine(text).qty).toBeNull();
   });
   test("bigger parts first is still one number", () => {
-    expect(parseLine("do lakh pachaas hazaar teen sau rubber").qty).toBe(250300);
+    expect(parseLine("nabbe hazaar teen sau rubber").qty).toBe(90300);
+    expect(parseLine("do lakh pachaas hazaar teen sau rubber").qty).toBeNull();
     expect(parseLine("एक हजार दो सौ पचास रबर").qty).toBe(1250);
   });
 });
