@@ -35,7 +35,8 @@ wrong quantity, item or customer that nobody notices is worse than an extra ques
    Heard list. A customer picked by hand is never replaced by one said earlier, or by a late answer.
 4. **A person taps Save.** There is no spoken save.
 5. **A total is called final only when nothing is open**: no question, missing quantity or rate, clip in
-   progress, failed clip or Heard entry, and a customer is chosen.
+   progress, failed clip, Heard entry, or customer or item search with words in it, and a customer is
+   chosen.
 6. **Audio is not stored** by the app. The words are, in `invoice_items.raw_text`, as for typed lines.
 
 ## What the person sees
@@ -60,7 +61,7 @@ a long bill; tapping it opens the customer picker.
   only once the microphone is really on, so the first word is not cut off.
 - Holding on the final bill goes back to the composer, then returns with the new line.
 - The mic gives up after 1 minute of waiting for permission, 2 minutes of loading, 8 seconds without
-  sound from the device, or 5 seconds trying to stop, and is always released.
+  sound from the device, also while listening, or 5 seconds trying to stop, and is always released.
 - Only the finger that pressed the button ends a hold.
 - On computers F2 does the same as the button, tap and hold, also while typing in the line box. Only
   Ctrl+K and ⌘K are taken today. F2 can't start the mic while the search window is open.
