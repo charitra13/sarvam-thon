@@ -333,6 +333,18 @@ describe("parseLine", () => {
     ]) for (const form of forms(text)) expect([form, read(form)]).toMatchObject([form, expected]);
   });
 
+  test("a fraction of a hundred followed by more number words is no clear quantity", () => {
+    for (const text of ["dedh sau pachaas rubber", "dhai sau pachaas rubber", "ढाई सौ पचास रबर", "paune do sau pachaas rubber", "dedh hazaar do sau rubber", "saade teen sau bees rubber"]) expect([text, read(text).qty]).toEqual([text, null]);
+    for (const [text, qty, printed_price, rate] of [["dhai sau paanch wala rubber", 250, 5, null], ["dedh sau rubber", 150, null, null], ["dedh sau paanch rupaye rubber", 150, null, 5], ["dedh sau 621 rubber", 150, null, null]]) {
+      expect([text, read(text)]).toMatchObject([text, { qty, printed_price, rate }]);
+    }
+  });
+
+  test("English numbers with \"and\" or a hyphen", () => {
+    for (const [text, qty] of [["one hundred and twenty five pens", 125], ["two hundred fifty-five pens", 255], ["Fifty-Five pens", 55], ["one thousand and five pens", 1005]]) expect([text, read(text)]).toMatchObject([text, { qty, name: "pens" }]);
+    expect(read("one hundred and pens")).toMatchObject({ qty: 100, name: "and pens" });
+  });
+
   test("so after a number word is sau, as the voice service writes it", () => {
     for (const [text, qty] of [["दो सो रबर", 200], ["तीन सो पचास रबर", 350], ["do so rubber", 200], ["बारह सो रबर", 1200]]) expect([text, read(text).qty]).toEqual([text, qty]);
     expect(read("10 natraj pencil छः सो इक्कीस").name).toBe("natraj pencil छः सौ इक्कीस");
