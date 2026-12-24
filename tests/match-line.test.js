@@ -246,6 +246,13 @@ describe("matchLine", () => {
     expect(wrong).toEqual([]);
   }, 60000);
 
+  test("a picked line with no words has nothing to remember", () => {
+    for (const heard of [null, undefined, ""]) {
+      expect(rememberedName(index, { heard, item_id: 1896 })).toBeNull();
+      expect(draftLine(index, heard)).toMatchObject({ heard: "", qty: null, status: "none" });
+    }
+  });
+
   test("no describing word hides another item's number from a pick", () => {
     const picture = 1897;
     for (const phrase of [

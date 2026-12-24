@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseLine, rateUnclear } from "../lib/line.js";
+import { onlyQuantity, parseLine, quantityEnds, rateUnclear, startsWithNumber, startsWithRate } from "../lib/line.js";
 
 describe("parseLine", () => {
   test("empty string returns all nulls", () => {
@@ -11,6 +11,12 @@ describe("parseLine", () => {
       printed_price: null,
       rate: null,
     });
+  });
+
+  test("a line with no words is safe everywhere, as a line copied from an old bill can be", () => {
+    for (const text of [null, undefined, "", "  ", "।"]) {
+      expect([quantityEnds(text), onlyQuantity(text), startsWithNumber(text), startsWithRate(text), rateUnclear(text), parseLine(text).qty]).toEqual([[], null, false, false, false, null]);
+    }
   });
 
   test("parses leading digit quantities and rejects zero or decimals", () => {
