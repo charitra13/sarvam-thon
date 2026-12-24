@@ -214,6 +214,9 @@ describe("POST /api/voice", () => {
     answerWith(failure(403));
     expect(await post("sau rubber")).toEqual(unavailable);
     expect(logged()).toContain("Sarvam refused the key");
+    answerWith(failure(401));
+    expect(await post("sau rubber")).toEqual(unavailable);
+    expect(logged()).toContain("401");
 
     delete process.env.SARVAM_API_KEY;
     calls = answerWith(heard("late"));

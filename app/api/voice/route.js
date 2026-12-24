@@ -9,7 +9,7 @@ const TIMEOUT_MS = 15_000;
 const RECORDED = /^audio\/(webm|mp4|wav|ogg|mpeg|aac)\s*(;|$)/;
 
 // Trying again can't help with these, so the log says what will.
-const REFUSED = { 402: "Sarvam credit is used up, add credit to bring voice back", 403: "Sarvam refused the key" };
+const REFUSED = { 402: "Sarvam credit is used up, add credit to bring voice back", 401: "Sarvam refused the key", 403: "Sarvam refused the key" };
 
 const UNAVAILABLE = "Voice is not available right now. Type the line instead.";
 
