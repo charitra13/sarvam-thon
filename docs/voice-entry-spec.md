@@ -201,8 +201,9 @@ in 5 of 18 test clips. So a clip is not trusted to hold one thing. **It becomes 
 only when it can be one thing. Otherwise it is split where the cut is certain, or its words go to the
 Heard list.** Losing a second item is worse than asking.
 
-1. **Strip fillers** from the start (haan, achha, aur, phir, bhaiya, ok) and end (likh do, likho), in
-   both scripts, along with closing punctuation.
+1. **Strip fillers** from the start (haan, achha, aur, phir, bhaiya, ok) and end (likh do, de do, bhaiya,
+   ji), in both scripts, along with closing punctuation. A clip with "party" or "customer" in it keeps
+   its closing words, because "Ramesh ji" can be a customer.
 2. **Check for a command.** If the whole clip is one, do it. "Bill poora" after a line or a customer
    finishes the bill once that is added. Any other command inside a longer clip makes it `unsure`, and it
    is looked for before any item is matched, so "10 pen delete" never becomes a Goldex Delta pen.
@@ -211,10 +212,15 @@ Heard list.** Losing a second item is worse than asking.
    doesn't cut it.
 4. **Without a pause**, a clip is one line only if every number in it is the line's own quantity, rate or
    printed price, or is in one item's name together with the other known words. "10 doms pencil 100 marker
-   rate 5" is `unsure`. A name that is not in the list at all still makes a row.
-5. **A customer** is a name after "party" or "customer". A second "party", another command or a number that
+   rate 5" is `unsure`, and so is "10 doms pencil 12 kainchi". A name that is not in the list at all still
+   makes a row.
+5. **Colours, sizes and measures only describe.** "Lal wali", "bada" and "75 gsm" stay with the item before
+   them, also after a comma. A number right before a measure is never a quantity: "200 page copy" has none,
+   "5 classmate 200 page copy" is 5, and "10 pen 200 page copy" names two products, so it is `unsure`. A
+   number right before a colour or size word does count something: "10 ballpen 5 lal" is two things.
+6. **A customer** is a name after "party" or "customer". A second "party", another command or a number that
    isn't part of the shop's name ends it. "14 Book Depot" is a name.
-6. **An answer or a correction counts only as the first thing in a clip.** After a pause it would be about
+7. **An answer or a correction counts only as the first thing in a clip.** After a pause it would be about
    a row nobody has seen yet.
 
 A number or a price with no name is `unsure`, not a line, and so is "nahi" or "galat" inside a longer
