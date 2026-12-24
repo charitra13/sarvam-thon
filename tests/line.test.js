@@ -498,6 +498,16 @@ describe("an amount that is not the price of one", () => {
     expect(parseLine("10 natraj pencil 30 rupaye ke").name).toBe("natraj pencil ke");
     expect(parseLine("natraj pencil 30 rupaye ek packet")).toMatchObject({ qty: 1, unit: "packet", rate: 30 });
   });
+  test("ek before anything else is a count, as 1 is", () => {
+    for (const end of ["3 rupaye ek marker", "3 rupaye ek cello marker", "rate 3 ek marker", "3 rupaye ek packet marker", "3 rupaye ek piece marker", "3 rupaye ka ek marker", "3 rupaye ke ek marker", "तीन रुपये एक मार्कर", "₹3 ek marker", "3 rupaye ek darjan marker", "3 rupaye ek sau marker"]) {
+      const [ek, one] = [end, end.replace(/ ek /, " 1 ").replace(" एक ", " 1 ")].map((said) => { const { raw, ...line } = parseLine(`10 pen ${said}`); return line; });
+      expect([end, ek]).toEqual([end, one]);
+      expect([end, /marker|मार्कर/.test(ek.name) && !/^(?:pen|pen marker)$/.test(ek.name)]).toEqual([end, true]);
+    }
+    // "Each" closes the price. What comes after it is something else, so the word stays between the two.
+    for (const each of ["each", "per", "har", "prati", "हर"]) expect([each, parseLine(`10 pen 3 rupaye ${each} marker`).name]).toEqual([each, `pen ${each} marker`]);
+    for (const end of ["3 rupaye har ek", "3 rupaye har ek piece", "3 rupaye per piece", "3 rupaye ek ka", "ek ka 3 rupaye"]) expect([end, parseLine(`10 pen ${end}`)]).toMatchObject([end, { name: "pen", rate: 3 }]);
+  });
   test("said first", () => {
     for (const text of ["kul 30 rupaye 10 pencil", "total 30 10 pcs pencil", "30 rupaye packet pencil"]) expect([text, ...read(text).slice(2)]).toEqual([text, null, true]);
   });

@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { buildIndex, isLikeBrand, isProduct, saysOnly, tokens } from "../lib/catalog.js";
 import { addLineRow } from "../lib/draft.js";
-import { isMeasure, numbersIn, parseLine } from "../lib/line.js";
+import { isMeasure, numbersIn, parseLine, unitOf } from "../lib/line.js";
 import { draftLine } from "../lib/match.js";
 import { describedIn, readSpoken } from "../lib/spoken.js";
 import rows from "./fixtures/catalog.json";
@@ -97,4 +97,29 @@ test("nor when some item of the brand has the number as its price, size or count
   }
   expect(wrong).toEqual([]);
   expect(said).toBeGreaterThan(700);
+}, 60000);
+
+test("ek after a price counts the next thing, just as 1 does", () => {
+  const wrong = [];
+  let said = 0;
+  const AMOUNTS = ["3 rupaye", "rate 3", "तीन रुपये", "3 rupaye ka"];
+  // What each way of saying it becomes, without the word itself.
+  const reading = (heard) => {
+    const [row] = addLineRow(index, [], heard, "k");
+    const parts = readSpoken(heard, { index }).map(({ type, text }) => (type === "line" ? [parseLine(text).qty, parseLine(text).rate, draftLine(index, text).status] : [type]));
+    return [row.status, row.item_id, row.qty, row.unit_price, ...parts].join();
+  };
+  index.entries.forEach(({ item, toks }, i) => {
+    const product = toks.findLast((t) => isProduct(index, t));
+    const others = toks.filter((t) => t !== product && !t.num && !unitOf(t.word)).slice(0, 2).map((t) => t.word);
+    if (!product || !others.length || i % 24) return;
+    // An item has every word that is said, so nothing but the count shows that these are two.
+    const line = (one) => `10 ${product.word} ${AMOUNTS[(i / 24) % 4]} ${one} ${["", "packet ", "piece "][(i / 24) % 3]}${others.join(" ")}`;
+    const [ek, one] = [line(i % 48 ? "ek" : "एक"), line("1")].map(reading);
+    said += 1;
+    if (ek !== one) wrong.push([line("ek"), ek, one]);
+    if (ek.startsWith("sure")) wrong.push([line("ek"), "sure", item.name]);
+  });
+  expect(wrong).toEqual([]);
+  expect(said).toBeGreaterThan(80);
 }, 60000);
