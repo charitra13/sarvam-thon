@@ -297,6 +297,15 @@ describe("parseLine", () => {
     expect(read("half imperial paper")).toMatchObject({ qty: null, name: "half imperial paper" });
   });
 
+  test("a rate said first reads the same with rs, Rs. and the sign as with rupaye", () => {
+    for (const rate of ["5 rupaye", "5 rs", "5 Rs.", "5rs", "5₹", "₹5", "Rs. 5", "rs 5", "rate 5"]) {
+      expect([rate, read(`${rate} 100 pen`)]).toEqual([rate, { qty: 100, unit: null, name: "pen", printed_price: null, rate: 5 }]);
+      expect([rate, read(`${rate} 10 pcs pen`)]).toMatchObject([rate, { qty: 10, unit: "pcs", rate: 5 }]);
+    }
+    // 100 pens at 5, or 5 at 100.
+    expect(read("100 rs 5 pen")).toMatchObject({ rate: null, name: "rs 5 pen" });
+  });
+
   test("rs works before or after the rate, with or without paise", () => {
     expect(read("100 doms pen 2 rs 50 paise")).toMatchObject({ qty: 100, name: "doms pen", rate: 2.5 });
     expect(read("100 doms pen two rs fifty paise")).toMatchObject({ qty: 100, name: "doms pen", rate: 2.5 });
