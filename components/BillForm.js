@@ -638,6 +638,7 @@ export default function BillForm({
         clearStoredDraft();
         // Replace, so Back does not reopen the filled-in form and invite a second save.
         router.replace(result.already_saved ? `/invoices/${result.id}?already=1` : `/invoices/${result.id}`);
+        router.refresh(); // so Back does not show pages from before this bill
         return;
       }
       setSaveError("Could not save the bill. Try again.");
