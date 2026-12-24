@@ -299,6 +299,7 @@ describe("matchLine", () => {
     const id = (name) => items.find((item) => item.name === name).id;
     for (const [heard, name] of [
       ["10 fevicol sh 125 gram", "Fevicol SH 250gm  62+"], ["दस फेविकोल एसएच एक सौ पच्चीस ग्राम", "Fevicol SH 250gm  62+"], ["10 natraj scale 15 cm", "Natraj Scale 30cm   12/-"], ["10 fevicol sh 125gm", "Fevicol SH 250gm  62+"],
+      ["10 fevicol sh 1 kg", "Fevicol SH 250gm  62+"], ["दस फेविकोल एसएच एक किलो", "Fevicol SH 250gm  62+"], ["10 camlin marker ink 1 litre", "Camlin W/B Marker Ink 500 ML  900/-"], ["10 natraj scale 150 mm", "Natraj Scale 30cm   12/-"],
       ["10 Parker frontier ST ST GT RB 900 wala", "PARKER FRONTIER ST ST GT RB MRP 750"], ["10 Doms MY 1st Pencil kit 5 wala", "DOMS MY 1ST PENCIL KIT RS.15"], ["10 fevicol sh 33 wala", "Fevicol SH 250gm  62+"], ["10 tape brown 250 wala", "TAPE 300@"],
       ["10 Montex Crown Ballpen Pouch", "Montex Crown Ballpen"], ["10 doms fusion pencil", "DOMS HELLO PENCIL"],
     ]) {
@@ -306,9 +307,14 @@ describe("matchLine", () => {
       // Learned by an earlier version.
       expect([heard, next(heard, id(name))]).not.toMatchObject([heard, { status: "sure", item_id: id(name) }]);
     }
+    const sized = buildIndex(["Fevicol Jar 1000gm", "Fevicol Jar 500gm", "Steel Scale 30cm", "Steel Scale 15cm", "Masking Tape 24mm"].map((name, i) => ({ id: i + 1, name, unit: "pc", sell_price: 100 + i })));
+    for (const [heard, item_id, isKept] of [
+      ["10 fevicol white jar 1 kg", 1, true], ["10 fevicol white jar 1 kg", 2, false], ["10 steel scale lamba 300 mm", 3, true], ["10 steel scale lamba 300 mm", 4, false],
+      ["10 masking tape brown 20 meter", 5, true], // its length, not its width
+    ]) expect([heard, item_id, rememberedName(sized, { heard, item_id }) !== null]).toEqual([heard, item_id, isKept]);
     // The same size or price, another measure, or none in the name.
     for (const [heard, name] of [
-      ["10 fevicol sh 250 gram wala dabba", "Fevicol SH 250gm  62+"], ["10 fevicol sh bada 62 wala", "Fevicol SH 250gm  62+"], ["10 fevicol sh 1 kg", "Fevicol SH 250gm  62+"], ["10 Parker frontier steel 750 wala", "PARKER FRONTIER ST ST GT RB MRP 750"], ["10 rubber doms 5/-", "Doms Recit 5 Eraser"],
+      ["10 fevicol sh 250 gram wala dabba", "Fevicol SH 250gm  62+"], ["10 fevicol sh bada 62 wala", "Fevicol SH 250gm  62+"], ["10 fevicol sh 0.25 kg", "Fevicol SH 250gm  62+"], ["10 fevicol sh 200 page", "Fevicol SH 250gm  62+"], ["10 Parker frontier steel 750 wala", "PARKER FRONTIER ST ST GT RB MRP 750"], ["10 rubber doms 5/-", "Doms Recit 5 Eraser"],
     ]) {
       expect([heard, rememberedName(index, { heard, item_id: id(name) })]).not.toEqual([heard, null]);
       expect([heard, next(heard, id(name))]).toMatchObject([heard, { status: "sure", item_id: id(name) }]);
