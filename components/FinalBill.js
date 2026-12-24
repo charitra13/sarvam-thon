@@ -63,7 +63,7 @@ export default function FinalBill({ ref, final, left, customer, summary, charges
                     min="0"
                     step="0.01"
                     inputMode="decimal"
-                    placeholder="80"
+                    placeholder="Amount"
                     value={charge.amount ?? ""}
                     onChange={(e) => onEditCharge(charge.key, { amount: e.target.value })}
                     onWheel={stopWheel}
