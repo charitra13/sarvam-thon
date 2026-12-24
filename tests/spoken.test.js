@@ -218,6 +218,11 @@ describe("a pause between two parts wins over reading the clip as one", () => {
     ["पार्टी वर्मा बुक डिपो, नटराज पेंसिल छः सौ इक्कीस", [["customer", "वर्मा बुक डिपो"], pencil]],
     ["party Verma Book Depot, rubber Doms rate teen rupaye", [["customer", "Verma Book Depot"], ["ask", null, "rubber Doms", 3]]],
     ["party Verma Book Depot, do sau, paanch wala, rubber", [["customer", "Verma Book Depot"], ["ask", 200, "rubber 5/-", null]]],
+    // The rate stays with the words it was said with.
+    ["das notebook। Shivalal long notebook ₹चालीस", [["ask", 10, "notebook", null], ["ask", null, "Shivalal long notebook", 40]]],
+    ["sau rubber, sau 25 natraj pencil rate 3", [["ask", 100, "rubber", null], ["ask", null, "sau 25 natraj pencil", 3]]],
+    // The comma is the item's own.
+    ["party Teen Murti Store bees PRACTICAL PHYSICS, 144 Pages 622 rate 40", [["customer", "Teen Murti Store"], ["sure", 20, "PRACTICAL PHYSICS, 144 Pages  622", 40]]],
     // Surnames and other names that are also numbers.
     ["party Mohan Das, sau natraj pencil chhe sau ikkis", [["customer", "Mohan Das"], ["sure", 100, "Natraj Pencil 621", 2.76]]],
     ["party Hira Lakh, do sau natraj pencil 621", [["customer", "Hira Lakh"], ["sure", 200, "Natraj Pencil 621", 2.76]]],
@@ -230,7 +235,7 @@ describe("a pause between two parts wins over reading the clip as one", () => {
 
   test("a clip that could be cut in two places, or not at all, is only heard", () => {
     for (const text of [
-      "party Mohan Das sau natraj pencil 621", "party Verma sau rubber Doms", "party Ram Lakh do rubber", "party Verma Nau Chandi", "पार्टी मोहन दस रबर",
+      "party Mohan Das sau natraj pencil 621", "party Kishan Nau bees PRACTICAL PHYSICS, 144 Pages 622 rate 40", "party Verma sau rubber Doms", "party Ram Lakh do rubber", "party Verma Nau Chandi", "पार्टी मोहन दस रबर",
       // One item with a pause in its name, or two lines.
       "10 doms, fusion pencil", "दस डोम्स रेसिट। रबर रेट तीन रुपये", "दस डोम्स रेसिट, पाँच पीस", "दस डोम्स रेसिट, पाँच",
     ]) expect(read(text)).toEqual([{ type: "unsure", text }]);
