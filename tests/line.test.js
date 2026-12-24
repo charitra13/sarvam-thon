@@ -423,6 +423,7 @@ describe("parseLine", () => {
 describe("rupees and paise", () => {
   test.each([
     ["2 rupaye 05 paise", 2.05], ["₹2 ०५ पैसे", 2.05], ["2 rs 50p", 2.5], ["rs 2 50p", 2.5], ["2 rs 05p", 2.05], ["rate 2 rupees 05 paise", 2.05], ["2 rupaye 00 paise", 2], ["2 rupaye 05paise", 2.05], ["05 paise", 0.05], ["2 rupaye 50 paise", 2.5],
+    ["rs.2 50p", 2.5], ["rs2 50p", 2.5], ["₹2 50p", 2.5], ["rs.2 50 paise", 2.5], ["@2 rupaye 50 paise", 2.5], ["rate rs.2 50 paise", 2.5], ["rs.2 पचास पैसे", 2.5], ["rate 50 paise", 0.5], ["₹50 paise", 0.5], ["rs.2", 2], ["rs.2.50", 2.5],
   ])("%s", (said, rate) => {
     expect(parseLine(`100 natraj 621 pencil ${said}`)).toMatchObject({ qty: 100, name: "natraj 621 pencil", rate });
   });
@@ -430,8 +431,20 @@ describe("rupees and paise", () => {
     expect(parseLine(`100 natraj 621 pencil ${said}`).rate).toBeNull();
     expect(rateUnclear(`100 natraj 621 pencil ${said}`)).toBe(true);
   });
+  test.each(["2 रुपये पैसे", "2 rs 150p", "rs.2 150p", "rs.2 paise", "₹2 paise", "₹12 पैसे", "2 rupaye 150 paise", "2 rupaye 005 paise", "rate 2 rupaye paise", "2.50 rs 50 paise"])("%s: no rate, and nothing of it in the name", (said) => {
+    expect(parseLine(`100 natraj 621 pencil ${said}`)).toMatchObject({ qty: 100, name: "natraj 621 pencil", rate: null });
+    expect(parseLine(`100 natraj ${said} 621 pencil`)).toMatchObject({ name: "natraj 621 pencil", rate: null });
+    expect(rateUnclear(`100 natraj 621 pencil ${said}`)).toBe(true);
+  });
+  test("words between them stay", () => {
+    expect(parseLine("100 pencil 2 rupaye kuch paise")).toMatchObject({ name: "pencil 2 rupaye kuch paise", rate: null });
+    expect(parseLine("10 pen 2 rupaye 20 pencil 50 paise").name).toContain("20 pencil");
+  });
   test("a printed price in them, and a number of pages", () => {
-    expect(parseLine("100 pencil 2 rupaye 05 paise wali")).toMatchObject({ printed_price: 2.05, rate: null, name: "pencil" });
+    for (const [said, price] of [["2 rupaye 05 paise", 2.05], ["rs.2 50 paise", 2.5], ["rs 2 50 paise", 2.5], ["₹2 50 paise", 2.5], ["2 rs 50p", 2.5], ["50 paise", 0.5], ["rs.2", 2]]) {
+      expect([said, parseLine(`100 pencil ${said} wali`)]).toMatchObject([said, { qty: 100, printed_price: price, rate: null, name: "pencil" }]);
+    }
+    expect(parseLine("10 50 paise wala pen")).toMatchObject({ qty: 10, printed_price: 0.5, name: "pen" });
     expect(parseLine("10 classmate copy 100p")).toMatchObject({ rate: null, name: "classmate copy 100p" });
     expect(parseLine("10 copy 80p 40 rs")).toMatchObject({ rate: 40, name: "copy 80p" });
     expect(parseLine("10 Reynolds 05 pen")).toMatchObject({ rate: null, name: "Reynolds 05 pen" });
