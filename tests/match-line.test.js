@@ -219,6 +219,19 @@ describe("matchLine", () => {
     expect(draftLine(own, "10 natraj 777 pencil")).toMatchObject({ status: "sure", item_id: picture });
   });
 
+  test("a number that begins an item's name is not added to the quantity", () => {
+    for (const phrase of ["दस Lac Stick (Chapda) 200gm", "das lac stick chapda"]) expect([phrase, draftLine(index, phrase)]).toMatchObject([phrase, { qty: 10, item_id: 1062 }]);
+    expect(draftLine(index, "दस लाख स्टिक चपड़ा")).toMatchObject({ qty: 10, choices: [{ id: 1062 }, {}, {}] });
+    // 172 dusters, or 100 of the duster called 72.
+    for (const [phrase, item_id] of [["सौ बहत्तर DUSTER JOHNY", 1499], ["do sau ninyanve clip board lucky white", 2160], ["sau saat fero walle hand written notes", 640]]) {
+      expect([phrase, draftLine(index, phrase)]).toMatchObject([phrase, { qty: null, item_id }]);
+    }
+    expect(draftLine(index, "twenty one side 9x13 118")).toMatchObject({ qty: null, choices: [{ id: 3382 }, {}] });
+    expect(draftLine(index, "sau bahattar natraj pencil 621")).toMatchObject({ qty: 172, item_id: 1896 });
+    expect(draftLine(index, "do lakh natraj pencil 621")).toMatchObject({ qty: 200000, item_id: 1896 });
+    expect(draftLine(index, "sau bahattar pcs duster johny").qty).toBe(172);
+  });
+
   test("no describing word hides another item's number from a pick", () => {
     const picture = 1897;
     for (const phrase of [
