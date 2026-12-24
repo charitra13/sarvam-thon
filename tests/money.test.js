@@ -1,7 +1,7 @@
 // Every way to say an amount of rupees and paise that the app reads, for many amounts: the exact rate or none, never another.
 import { expect, test } from "bun:test";
 import { buildIndex } from "../lib/catalog.js";
-import { addLineRow, pickRowItem } from "../lib/draft.js";
+import { addLineRow, pickRowItem, restoreDraft, serializeDraft } from "../lib/draft.js";
 
 const pencil = { id: 1, name: "Natraj Pencil 621", unit: "pc", sell_price: 2.76 };
 const index = buildIndex([pencil, { id: 2, name: "Natraj Picture Pencil", unit: "pc", sell_price: 1.77 }]);
@@ -40,4 +40,49 @@ test("the exact amount, or no rate at all", () => {
   expect(wrong).toEqual([]);
   expect(all).toBeGreaterThan(13000);
   expect(exact / all).toBeGreaterThan(0.9);
+}, 60000);
+
+// Every unit the app knows, and every word for the whole line, beside an amount: only the price of one of the line's own unit is
+// its rate. Read before the pick, after it, and when the page is opened again.
+const UNITS = { pcs: "pcs piece pieces पीस नग", packet: "pkt packet packets pack पैकेट", box: "box dabba डिब्बा बॉक्स", jar: "jar जार", set: "set सेट", roll: "roll रोल", bundle: "bundle gaddi बंडल गड्डी" };
+const NEVER_OWN = "darjan dozen दर्जन gross ग्रॉस kilo kg किलो meter मीटर litre लीटर saikda सैकड़ा carton peti पेटी jodi जोड़ी dasta दस्ता rim रिम".split(" ");
+const WHOLE = ["total", "kul", "total ka", "sab ka", "sabka", "sab milake", "sab mila ke", "sab milakar", "टोटल", "कुल", "सब का", "सबका", "सब मिलाके", "सब मिला कर", "टोटल का"];
+const reads = (heard) => {
+  const [row] = addLineRow(index, [], heard, "k");
+  const picked = pickRowItem(row, pencil);
+  const draft = { save_key: "550e8400-e29b-41d4-a716-446655440000", customer_id: null, invoice_no: "", invoice_date: "2026-12-24", from_bill: null, rows: [picked] };
+  const [again] = restoreDraft(serializeDraft(draft), { itemsById: new Map([[1, pencil]]), index, customersById: new Map(), defaultDate: "2026-12-24" }).rows;
+  return [row, picked, again].map(({ unit_price }) => unit_price);
+};
+
+test("the price of another unit, or of the whole line, is never the rate", () => {
+  const wrong = [];
+  let all = 0;
+  const check = (heard, want) => {
+    const prices = reads(heard);
+    all += 1;
+    if (!prices.every((price) => price === want)) wrong.push([heard, want, ...prices]);
+  };
+  const named = Object.entries(UNITS).flatMap(([unit, words]) => words.split(" ").map((word) => [unit, word]));
+  const amounts = [["30 rupaye", "30"], ["rs 30", "₹30"], ["तीस रुपये", "तीस"], ["rate 30 rupaye", "30"]];
+  for (const [unit, word] of [...named, ...NEVER_OWN.map((word) => [null, word])]) {
+    const own = { packet: "10 packet", box: "10 dabba", pcs: "10 darjan", [unit]: `10 ${word}` };
+    for (const [marked, bare] of amounts) {
+      for (const beside of [`${marked} ${word}`, `${marked} ka ${word}`, `${marked} per ${word}`, `${marked} ek ${word}`, `${word} ka ${marked}`]) {
+        check(`10 natraj 621 pencil ${beside}`, null);
+        for (const [mine, quantity] of Object.entries(own)) if (mine !== "null") check(`${quantity} natraj 621 pencil ${beside}`, mine === unit ? 30 : null);
+      }
+      check(`10 natraj 621 pencil ${bare} ka ${word}`, null);
+    }
+    for (const quantity of ["10", "10 darjan"]) check(`${quantity} natraj 621 pencil 30/${word}`, null); // nothing says it is money
+    check(`10 darjan natraj 621 pencil ₹30/${word}`, unit === "pcs" ? 30 : null);
+  }
+  for (const word of WHOLE) {
+    for (const [marked, bare] of amounts) {
+      for (const beside of [`${word} ${marked}`, `${marked} ${word}`, `${word} ${bare}`]) for (const quantity of ["10", "10 packet", "10 darjan", "दस"]) check(`${quantity} natraj 621 pencil ${beside}`, null);
+      check(`${word} ${marked} 10 pcs natraj 621 pencil`, null);
+    }
+  }
+  expect(wrong).toEqual([]);
+  expect(all).toBeGreaterThan(4000);
 }, 60000);

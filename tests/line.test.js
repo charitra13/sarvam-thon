@@ -477,3 +477,32 @@ describe("a size in its everyday spellings", () => {
     for (const [text, qty] of [["2 inches tape", 2], ["10 pages marker", 10], ["10 inch tape", 10]]) expect([text, parseLine(text).qty]).toEqual([text, qty]);
   });
 });
+
+describe("an amount that is not the price of one", () => {
+  const read = (text) => { const { qty, unit, rate } = parseLine(text); return [qty, unit, rate, rate === null && rateUnclear(text)]; };
+  test.each([
+    "10 pencil total 30 rupaye", "10 pencil 30 rupaye total", "10 pencil kul 30", "10 pencil total rate 30", "10 pencil total ka 30 rupaye", "10 pencil sab ka 30 rupaye", "10 pencil sab milake tees rupaye", "10 pencil कुल तीस रुपये", "10 पेंसिल सब मिलाकर 30 रुपये",
+    "10 pencil 30 rupaye packet", "10 pencil 30 rupaye ka packet", "10 pencil 30 ka packet", "10 pencil 30 rupaye per dozen", "10 pencil rs 30/pkt", "10 pencil 30/packet", "10 pencil packet ka rate 30", "10 pencil packet 30 rupaye", "10 pencil 30 rupaye ek packet", "10 pencil 3 rupaye piece",
+    "10 fevicol 60 rupaye kilo", "10 fevicol kilo ka rate 60", "10 pencil 30 rupaye saikda", "10 pencil 30 रुपये दर्जन", "10 pencil 30 rupaye ke chaar", "10 pcs pencil 30 rupaye packet",
+  ])("%s: no rate, and the saved one doesn't come in", (text) => {
+    expect(read(text)).toEqual([10, text.includes("pcs") ? "pcs" : null, null, true]);
+  });
+  test("said first", () => {
+    for (const text of ["kul 30 rupaye 10 pencil", "total 30 10 pcs pencil", "30 rupaye packet pencil"]) expect([text, ...read(text).slice(2)]).toEqual([text, null, true]);
+  });
+  test("never 120 pieces at the price of a dozen", () => {
+    for (const text of ["10 darjan pencil 30 rupaye darjan", "10 darjan pencil 30 ka darjan", "10 darjan pencil darjan ka 30 rupaye", "pencil 10 darjan 30 rupaye", "10 दर्जन पेंसिल 30 रुपये दर्जन"]) expect([text, ...read(text)]).toEqual([text, 120, "pcs", null, true]);
+  });
+  test("the line's own unit agrees", () => {
+    for (const [text, ...want] of [
+      ["10 packet pencil 30 rupaye packet", 10, "packet", 30], ["10 pkt pencil 30 rupaye per packet", 10, "packet", 30], ["10 पैकेट पेंसिल 30 रुपये पैकेट", 10, "packet", 30], ["10 packet pencil packet ka rate 30", 10, "packet", 30], ["10 packet pencil rs 30/pkt", 10, "packet", 30],
+      ["10 darjan pencil 3 rupaye piece", 120, "pcs", 3], ["10 pcs pencil 3 rupaye piece", 10, "pcs", 3], ["pencil 10 packet 30 rupaye", 10, "packet", 30], ["pencil 30 rupaye 10 packet", 10, "packet", 30], ["pencil rate 30 rupaye ek packet", 1, "packet", 30],
+      // No unit beside the amount.
+      ["3 darjan classmate copy rate 40", 36, "pcs", 40], ["10 geometry box 45 rupaye", 10, null, 45], ["10 pencil box rate 45", 10, null, 45], ["rate 5, 100 pcs pencil", 100, "pcs", 5], ["10 fevicol 250 gm 60 rupaye", 10, null, 60], ["10 pencil rate 3 rupaye ke hisaab se", 10, null, 3],
+    ]) expect([text, ...read(text).slice(0, 3)]).toEqual([text, ...want]);
+    expect(parseLine("10 packet pencil 30 rupaye packet").name).toBe("pencil");
+    // A refused one stays in the name: it may be the item's.
+    expect(parseLine("10 file lever 30 rupaye box")).toMatchObject({ name: "file lever box", rate: null });
+    expect(read("10 natraj pencil total 30/-")).toEqual([10, null, null, true]);
+  });
+});
