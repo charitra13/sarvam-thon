@@ -498,6 +498,27 @@ describe("words at the end that only address somebody", () => {
   });
 });
 
+describe("words at the end that only describe the item", () => {
+  test.each([
+    "20 A4 rim 75 gsm", "बीस ए4 रिम 75 जीएसएम", "बीस ए4 रिम पचहत्तर जीएसएम", "10 A4 paper 75 gsm rate 250", "10 fevicol 100 gm", "10 fevicol 100 gram wali", "5 classmate copy 200 page", "पाँच क्लासमेट कॉपी दो सौ पेज", "10 tape 2 inch", "10 tape 2.5 inch", "10 register 5 quire",
+    "10 Tape 25/- blue", "10 pen rate 5 lal", "10 CARAVAN 5 bada", "10 Sangam Crown Register 4 No bada", "10 Shivalal Copy 40/- 75 gsm", "10 natraj 621 pencil lal", "दस नटराज 621 पेंसिल नीला", "10 natraj 621 pencil chhoti wali", "10 A4 rim 75 gsm safed", "10 fevicol bada 100 gm",
+  ])("%s: one row, which asks", (text) => {
+    expect(read(text)).toEqual([{ type: "line", text }]);
+    expect(draftLine(index, text)).toMatchObject({ qty: parseLine(text).qty, item_id: null });
+  });
+  test("after a pause", () => {
+    for (const text of ["10 A4 rim, 75 gsm", "10 fevicol, badi wali"]) expect(read(text)).toEqual([{ type: "line", text }]);
+    expect(read("10 pen lal, neela").map(({ type, text }) => [type, text])).toEqual([["line", "10 pen lal"], ["unsure", "neela"]]);
+  });
+  // The number counts a second thing.
+  test.each([
+    "10 doms pen lal 5 neela", "10 linc pen blue 5 black", "10 fevicol chhota 5 bada", "10 fevicol 5 badi wali", "10 Stationary Tape 12 badi wali", "10 doms pencil 5 bada", "10 doms pencil paanch bada", "10 linc pen 5 pcs blue", "10 Natraj Snappy ballpen 5 lal", "10 Camlin Fragrant Glue Dispenser 40pcs 5/- 5 bada", "10 Chawla Register 5 bada", "10 Sangam Crown Register 4 No 5 bada", "10 A4 rim 80 gsm 5 75 gsm", "10 A4 rim 80 gsm 75 gsm", "10 natraj 621 pencil 5 bada rubber",
+    "10 doms pencil 12 kainchi", "10 pen 200 page copy", "10 doms pencil 200 page diary", "10 pencil 5 kg kainchi", "10 doms pencil rate 5 rupaye 200 page copy",
+  ])("%s: not one row", (text) => {
+    expect(read(text)).toEqual([{ type: "unsure", text }]);
+  });
+});
+
 describe("a line without a quantity", () => {
   test.each(["natraj 621 pencil", "rubber Doms paanch wala", "रबर डोम्स रेट तीन रुपये"])("%s", (text) => {
     expect(read(text)).toEqual([{ type: "line", text }]);
