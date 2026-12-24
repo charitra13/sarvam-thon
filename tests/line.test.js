@@ -419,3 +419,21 @@ describe("parseLine", () => {
     expect(read("999999999999999999999 doms eraser").qty).toBeNull();
   });
 });
+
+describe("rupees and paise", () => {
+  test.each([
+    ["2 rupaye 05 paise", 2.05], ["₹2 ०५ पैसे", 2.05], ["2 rs 50p", 2.5], ["rs 2 50p", 2.5], ["2 rs 05p", 2.05], ["rate 2 rupees 05 paise", 2.05], ["2 rupaye 00 paise", 2], ["2 rupaye 05paise", 2.05], ["05 paise", 0.05], ["2 rupaye 50 paise", 2.5],
+  ])("%s", (said, rate) => {
+    expect(parseLine(`100 natraj 621 pencil ${said}`)).toMatchObject({ qty: 100, name: "natraj 621 pencil", rate });
+  });
+  test.each(["2 rupaye 005 paise", "2 rupaye kuch paise", "2 rupaye 150 paise", "rate 2 50p", "2 rupaye 5.5.5 paise"])("%s: no rate", (said) => {
+    expect(parseLine(`100 natraj 621 pencil ${said}`).rate).toBeNull();
+    expect(rateUnclear(`100 natraj 621 pencil ${said}`)).toBe(true);
+  });
+  test("a printed price in them, and a number of pages", () => {
+    expect(parseLine("100 pencil 2 rupaye 05 paise wali")).toMatchObject({ printed_price: 2.05, rate: null, name: "pencil" });
+    expect(parseLine("10 classmate copy 100p")).toMatchObject({ rate: null, name: "classmate copy 100p" });
+    expect(parseLine("10 copy 80p 40 rs")).toMatchObject({ rate: 40, name: "copy 80p" });
+    expect(parseLine("10 Reynolds 05 pen")).toMatchObject({ rate: null, name: "Reynolds 05 pen" });
+  });
+});
