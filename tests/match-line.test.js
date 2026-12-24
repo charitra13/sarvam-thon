@@ -123,6 +123,17 @@ describe("matchLine", () => {
     expect(choices.slice(0, 2).map((c) => c.name).sort()).toEqual(["Doms Neon Hex Dust Ferr Eraser (5)", "Doms Recit 5 Eraser"]);
   });
 
+  test("a word of the catalogue is not read as another one of its words", () => {
+    // Without "stick" in the list it could be a slip.
+    expect(draftLine(index, "10 register 2 stick")).toMatchObject({ status: "ask", item_id: null });
+    const small = (...names) => buildIndex(names.map((name, i) => ({ id: i + 1, name, unit: "pc", sell_price: 10 + i })));
+    expect(draftLine(small("Goldex Klassy Ballpen", "Parker Gold Marker"), "10 gold klassy ballpen").status).toBe("ask");
+    expect(draftLine(small("Goldex Klassy Ballpen", "Parker Silver Marker"), "10 gold klassy ballpen")).toMatchObject({ status: "sure", item_id: 1 });
+    // One long word spelled two ways, and two words for one kind of product.
+    expect(draftLine(small("Epson Ribbon Cartridge", "Canon Ink Cartridges"), "10 epson ribbon cartridges")).toMatchObject({ status: "sure", item_id: 1 });
+    expect(draftLine(small("Classmate Long Notebook", "Sangam Copy"), "10 classmate long copy")).toMatchObject({ status: "sure", item_id: 1 });
+  });
+
   test("a shortened name that fits two items is asked about", () => {
     const { status, choices } = draftLine(index, "10 doms e racer");
     expect(status).toBe("ask");
