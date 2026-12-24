@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseLine } from "../lib/line.js";
+import { parseLine, rateUnclear } from "../lib/line.js";
 
 describe("parseLine", () => {
   test("empty string returns all nulls", () => {
@@ -314,6 +314,22 @@ describe("parseLine", () => {
     for (const text of ["pen rate 5 100 pcs", "rate 5 100 pcs pen", "pen 5 rupaye 100 pcs"]) expect(read(text)).toEqual({ qty: 100, unit: "pcs", name: "pen", printed_price: null, rate: 5 });
     expect(read("pen rate 5 do darjan")).toMatchObject({ qty: 24, rate: 5 });
     for (const text of ["rate 5 100 pen", "5 rupaye 100 pen"]) expect(read(text)).toMatchObject({ qty: 100, name: "pen", rate: 5 });
+  });
+
+  test("a rate next to another number is not clear, however it was marked", () => {
+    for (const rate of [
+      "@2 pachaas", "@2 50", "₹2 पचास", "rs.2 पचास", "Rs 2 50", "rate rs.2 पचास", "rate @2 50", "rate do pachaas", "rate do, pachaas", "2 rupaye 50", "do rupaye pachaas",
+      "do pachaas rupaye", "दो पचास रुपये", "2 50 rs", "do pachaas ke hisaab se", "2 50 ke rate se", "do pachaas paise", "rate 2 rate 3", "₹2 ₹3", "2 rupaye 3 rupaye",
+    ]) {
+      const text = `10 pen ${rate}`;
+      expect([text, read(text).qty, read(text).rate, rateUnclear(text)]).toEqual([text, 10, null, true]);
+    }
+    // Said first, the same words leave the quantity open as well: 2 at ₹50, 5 at ₹50, or ₹2.50 and ₹5.50.
+    for (const text of ["do pachaas rupaye pen", "5 rupaye 50 pen", "rate 2 50 pen", "₹2 50 pen"]) expect([text, read(text).qty, read(text).rate]).toEqual([text, null, null]);
+    // A code, a large number or a unit is nobody's paise.
+    for (const [text, rate] of [["10 natraj pencil 621 3 rupaye", 3], ["10 natraj pencil 621 50 rupaye", 50], ["10 pen 12 120 rupaye", 120], ["50 5 rupaye pen", 5], ["10 pen 2 rupaye 50 paise 621", 2.5]]) {
+      expect([text, read(text).rate]).toEqual([text, rate]);
+    }
   });
 
   test("a figure no bill could hold is asked for, not rounded", () => {

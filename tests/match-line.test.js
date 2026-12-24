@@ -226,7 +226,9 @@ describe("matchLine", () => {
       ["पाँच Subodh All in One छह", 1372, 5, 207],
     ]) expect([phrase, draftLine(index, phrase)]).toMatchObject([phrase, { status: "sure", item_id, qty, unit_price }]);
     // The 50 is part of the rate, not of "Sketch Book 50/-".
-    expect(draftLine(index, "10 8628 sketch book rate do pachaas")).toMatchObject({ status: "ask", unit_price: null });
+    for (const rate of ["rate do pachaas", "@2 पचास", "rate rs.2 पचास", "₹2 pachaas", "do rupaye pachaas", "do pachaas rupaye"]) {
+      expect([rate, draftLine(index, `10 8628 sketch book ${rate}`)]).toMatchObject([rate, { status: "ask", unit_price: null }]);
+    }
     // Another number is another item.
     expect(draftLine(index, "पचास नटराज पेंसिल छः सौ बाईस").status).toBe("ask");
     // "आठ" is not the "Att" of the register with No 1.
