@@ -560,6 +560,43 @@ test("a restored draft shows an item's current name and saved rate, and leaves s
   expect(restore("said")).toMatchObject({ name: "Natraj 621 New", unit_price: 2.76, rate_from: "said", qty: 10 });
 });
 
+describe("a rate or unit left empty on purpose", () => {
+  const item = { id: 5, name: "Natraj 621", unit: "pc", sell_price: 2.76 };
+  const other = { id: 6, name: "Doms Eraser", unit: "pc", sell_price: 6.12 };
+  const base = { key: "1", heard: "10 natraj 621", qty: 10, unit: "pc", item_id: 5, name: "Natraj 621", unit_price: 2.76, rate_from: "saved", status: "sure", choices: [] };
+  const reload = (row) => restoreDraft(
+    serializeDraft({ save_key: "550e8400-e29b-41d4-a716-446655440000", customer_id: null, invoice_no: "", invoice_date: "2026-12-22", from_bill: null, rows: [row] }),
+    { itemsById: new Map([[5, item], [6, other]]), index: buildIndex([item, other]), customersById: new Map(), defaultDate: "2026-12-23" },
+  ).rows[0];
+
+  test("stays empty after a refresh, and after a second one", () => {
+    for (const typed of ["", "2.555", "abc", "-1"]) {
+      const once = reload(editRowRate(base, typed));
+      expect(once).toMatchObject({ unit_price: null, rate_from: null });
+      expect(reload(once)).toMatchObject({ unit_price: null, rate_from: null });
+    }
+    expect(reload(editRowUnit(base, ""))).toMatchObject({ unit: null, unit_price: 2.76 });
+  });
+
+  test("is not filled by picking the first item either, only by giving a rate or replacing the item", () => {
+    const emptied = editRowRate({ ...base, item_id: null, status: "ask", unit_price: null, rate_from: null }, "2.555");
+    expect(pickRowItem(emptied, other)).toMatchObject({ item_id: 6, unit_price: null, rate_from: null });
+    expect(reload(pickRowItem(emptied, other))).toMatchObject({ item_id: 6, unit_price: null });
+    expect(pickRowItem(editRowRate(base, ""), other)).toMatchObject({ unit_price: 6.12, rate_from: "saved" });
+    const given = editRowRate(pickRowItem(emptied, other), "3");
+    expect(reload(given)).toMatchObject({ unit_price: 3, rate_from: "said" });
+    expect(pickRowItem(editRowRate(base, "3"), other)).toMatchObject({ unit_price: 3 });
+  });
+
+  test("said without a usable amount stays empty too, and a line nobody touched gets its saved rate", () => {
+    const [said] = addLineRow(buildIndex([item, other]), [], "10 natraj 621 rate ₹0", "1");
+    expect(said).toMatchObject({ item_id: 5, unit_price: null });
+    expect(reload(said)).toMatchObject({ item_id: 5, unit_price: null });
+    // From an older draft, or an item that had no rate yet.
+    expect(reload({ ...base, unit_price: null, rate_from: null })).toMatchObject({ unit_price: 2.76, rate_from: "saved" });
+  });
+});
+
 test("a corrected copy keeps the old bill's unit and rate after a refresh", () => {
   const item = { id: 5, name: "Natraj 621", unit: "pc", sell_price: 2.76 };
   const fromBill = normalizeFromBill({
