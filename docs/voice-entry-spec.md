@@ -246,6 +246,8 @@ empty, and the saved one doesn't fill it, not even after the item is picked.
   "3 rupaye each" are 3, and "30 rupaye packet" is empty.
 - The words next to it are in the item's name, or say nothing about money ("rate", "ka", "ke hisaab se").
   "Total 30 rupaye", "30 rupaye mein", "2 rupaye kam" and "advance 30 rupaye" are no rate.
+- The service writes "rate" as "रेब". A word one letter off "rate", right before rupees, is read as "rate"
+  unless it sounds like a word in the item list.
 - Every other number in the line is the quantity, the printed price or in the item's name. After a bare
   "2.50" or "10 percent" the rate is empty.
 - "10 darjan pencil 30 rupaye" is 120 at ₹30 for now. The shop still has to say whether that is the price of
