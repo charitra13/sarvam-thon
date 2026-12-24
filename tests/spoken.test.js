@@ -575,6 +575,19 @@ describe("a clip that can't be read never stops the bill", () => {
   });
 });
 
+describe("a second count in English words, or joined to its product", () => {
+  const kinds = (text) => read(text).map(({ type, text: part }) => (type === "line" ? [draftLine(index, part).qty, parseLine(part).name] : type));
+  test.each([
+    ["ten pen twenty pieces pencil rate three", [[10, "pen"], [20, "pencil"]]], ["10 pen, 20pencil rate 3", [[10, "pen"], [20, "pencil"]]], ["10 pen, 20पेंसिल", [[10, "pen"], [20, "पेंसिल"]]], ["20pencil rate 3", [[20, "pencil"]]],
+    ["ten pen twenty marker rate three", ["unsure"]], ["10 pen 20pencil", ["unsure"]], ["10 pen 20ballpen rate 3", ["unsure"]], ["ten natraj pencil five apsara", ["unsure"]], ["10 pen lal five neela", ["unsure"]], ["10 doms pencil one kainchi", ["unsure"]],
+  ])("%s", (text, wanted) => {
+    expect(kinds(text)).toEqual(wanted);
+  });
+  test("a number word of the item's own name stays in it", () => {
+    for (const text of ["10 Four Flap File", "10 Four Flap File Delux", "दस Subodh All in One छह", "10 ONE PLUS", "10 Refill All in One Lowfine Black bada", "ten natraj 621 pencil", "10 Premier 3 yard tape", "10 Doms 48pcs jar"]) expect([text, read(text).map(({ type }) => type)]).toEqual([text, ["line"]]);
+  });
+});
+
 describe("a line without a quantity", () => {
   test.each(["natraj 621 pencil", "rubber Doms paanch wala", "रबर डोम्स रेट तीन रुपये"])("%s", (text) => {
     expect(read(text)).toEqual([{ type: "line", text }]);
