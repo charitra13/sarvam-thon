@@ -888,7 +888,8 @@ export default function BillForm({
         ref={dockRef}
         role="region"
         aria-label={stage === "final" ? "Save bill" : "Add lines"}
-        className="sticky bottom-0 z-10 mt-auto flex flex-col gap-3 rounded-t-lg border border-input bg-card px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-xs max-md:gap-2 max-md:px-4"
+        // With text about twice the size it would fill the screen, so there it comes after the bill instead.
+        className="sticky bottom-0 z-10 mt-auto flex flex-col gap-3 rounded-t-lg border border-input bg-card px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-xs max-md:gap-2 max-md:px-4 @max-[12rem]/bill:static"
       >
         <BillNotices
           // On the final bill the field itself says what is missing while someone is in it.
@@ -920,7 +921,7 @@ export default function BillForm({
           onSaveSeparately={() => handleSave(makeUuid())}
         />
         {/* The mic stays the same button when the final bill opens or closes: a finger can be holding it. */}
-        <div className={cn("flex gap-3", stage === "final" ? "items-center" : "items-stretch")}>
+        <div className={cn("flex flex-wrap gap-3", stage === "final" ? "items-center" : "items-stretch")}>
           <MicButton {...voice} disabled={saving || !ready} quiet={stage === "final"} />
           {stage === "final" ? (
             <FinalActions

@@ -3,10 +3,10 @@ import { Money } from "./Figures.js";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-// Beside the mic while a bill is being written.
+// Beside the mic while a bill is being written. With large text each part of the bar goes on a line of its own.
 export function LineEntry({ inputRef, inputId, text, onText, onSubmit, onPasteLines, answerHint, customer, onCustomer }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
+    <div className="flex min-w-0 flex-[1_1_8rem] flex-col justify-between gap-1.5">
       <div className="flex min-h-6 items-center justify-between gap-3">
         <button
           type="button"
@@ -19,11 +19,12 @@ export function LineEntry({ inputRef, inputId, text, onText, onSubmit, onPasteLi
         </button>
         {answerHint && <span id={`${inputId}-answer`} className="sr-only">Answer with {answerHint}</span>}
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <label className="sr-only" htmlFor={inputId}>Add a line</label>
         <Input
           ref={inputRef}
           id={inputId}
+          className="flex-[1_1_4.5rem] @max-[12rem]/bill:scroll-mb-14"
           type="text"
           maxLength={500}
           placeholder={answerHint || "sau rubber doms"}
@@ -53,8 +54,8 @@ export function LineEntry({ inputRef, inputId, text, onText, onSubmit, onPasteLi
 // Below the mic and the line box.
 export function RunningTotal({ voice, summary, onNextQuestion, onDone }) {
   return (
-    <div className="flex min-h-9 items-center justify-between gap-3">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+    <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-[1_1_7rem] flex-wrap items-baseline gap-x-3">
         <span className="text-muted-foreground max-md:sr-only">Subtotal</span>
         <span className="text-xl leading-tight font-medium tracking-tight whitespace-nowrap tabular-nums"><Money value={summary.subtotal} /></span>
         <span className="text-muted-foreground max-md:text-xs">
@@ -68,9 +69,9 @@ export function RunningTotal({ voice, summary, onNextQuestion, onDone }) {
         </span>
       </div>
       {voice.gesture === "tap" && voice.status === "listening" && (
-        <p className="shrink-0 text-right text-xs leading-4 text-muted-foreground">Tap or say “bill poora”<br className="md:hidden" /> to finish</p>
+        <p className="max-w-full shrink-0 text-right text-xs leading-4 text-muted-foreground">Tap or say “bill poora”<br className="md:hidden" /> to finish</p>
       )}
-      {onDone && <Button className="min-w-24" onClick={onDone}>Done</Button>}
+      {onDone && <Button className="ml-auto min-w-[min(6rem,100%)]" onClick={onDone}>Done</Button>}
     </div>
   );
 }
@@ -78,9 +79,9 @@ export function RunningTotal({ voice, summary, onNextQuestion, onDone }) {
 // Beside the mic once the bill has ended.
 export function FinalActions({ disabled, saving, onAddMore, onSave }) {
   return (
-    <div className="ml-auto flex flex-1 justify-end gap-2">
+    <div className="ml-auto flex flex-1 flex-wrap justify-end gap-2">
       <Button variant="outline" className="max-md:flex-1" onClick={onAddMore} disabled={saving}>Add more</Button>
-      <Button className="max-md:flex-1 md:min-w-32" onClick={onSave} disabled={disabled}>{saving ? "Saving…" : "Save bill"}</Button>
+      <Button className="max-md:flex-1 md:min-w-[min(8rem,100%)]" onClick={onSave} disabled={disabled}>{saving ? "Saving…" : "Save bill"}</Button>
     </div>
   );
 }

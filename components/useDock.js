@@ -23,7 +23,11 @@ export function useDock(onGrow) {
       // Room to scroll the end of the page out from under the keyboard.
       dock.parentElement.style.paddingBottom = `${Math.round(covered)}px`;
       dock.style.setProperty("--seen", `${Math.round(root.clientHeight - covered)}px`);
-      root.style.scrollPaddingBottom = `${Math.ceil(dock.offsetHeight + covered) + 16}px`;
+      // With large text it can be taller than the room below the top bar. Then it scrolls with the page, to be seen whole.
+      const large = parseFloat(getComputedStyle(root).fontSize) > 16;
+      dock.style.position = large && dock.offsetHeight > root.clientHeight - document.querySelector("header").offsetHeight ? "static" : "";
+      const over = getComputedStyle(dock).position === "sticky" ? dock.offsetHeight : 0;
+      root.style.scrollPaddingBottom = `${Math.ceil(over + covered) + 16}px`;
       const grown = dock.offsetHeight - height;
       height = dock.offsetHeight;
       if (grown > 0) latest.current(grown);
