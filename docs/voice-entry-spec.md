@@ -227,7 +227,9 @@ A number or a price with no name is `unsure`, not a line, and so is "nahi" or "g
 line.
 
 A rate that was said but can't be used ("rate ₹0", "2,50", "2 rupaye 150 paise") is left empty and shown as
-missing, never replaced by the saved rate. So is an unclear quantity: "dedh sau pachaas". "Pachaas paise
+missing, never replaced by the saved rate. So is an unclear quantity: "dedh sau pachaas". An item's own
+number is never the quantity: "8628 sketch book 50 wala" has none. If paise were said and can't be read, the
+rate is empty, never the rupees alone. "Pachaas paise
 wala" is a printed price. The service writes सौ as सो, so "दो सो" is 200, but a line that starts with a
 bare सो asks. Number words inside an item's name are compared as digits, so "छः सौ इक्कीस" finds Natraj
 Pencil 621.
@@ -276,6 +278,8 @@ The word comparison in `lib/catalog.js` can be reused: `similar` needs exporting
 - A name said or typed exactly wins over a similar one, unless the two sound the same (Verma and Varma).
 - Initials match however they are written: "AK Traders" offers A.K. Traders.
 - A town counts only after the customer's name.
+- When a customer is chosen for a spoken name, words after it that their name or address doesn't explain go
+  to the Heard list: "party Verma Book Depot kajal white".
 - Hindi, English and misspelt forms must give the same answer. Test with invented names; the shop's real
   customer list stays out of the repo.
 
@@ -368,7 +372,8 @@ The matcher already reads a table of confirmed names, `item_aliases`, but nothin
   product-kind conflict.
 - A pick that contradicts a number in the words is not remembered: "natraj 621 pencil" can't be learned as
   an item without 621 while Natraj Pencil 621 exists. Nor is a pick with another printed price than the
-  one said, when the item's name has one, or with another brand.
+  one said, when the item's name has one, or with another brand or size, or when the words by themselves
+  surely mean another item.
 - Otherwise two different picks for the same words keep both, and the app asks again with both on top. A
   pick that contradicts a number of another item of the brand doesn't count.
   `buildIndex` already does this, and it limits the damage from one wrong pick.
