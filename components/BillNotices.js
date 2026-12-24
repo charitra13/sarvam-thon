@@ -41,10 +41,11 @@ export default function BillNotices({
           <p className="w-full wrap-anywhere" role={role}>
             {lead}<span className="font-medium">{customerQuestion.choices.length ? "Which customer?" : "Not in your customer list."}</span> Heard “{customerQuestion.name}”
           </p>
-          {customerQuestion.choices.map((choice, i) => (
+          {customerQuestion.choices.map((choice, i, all) => (
             <Button key={choice.id} variant="outline" className="h-auto min-h-9 max-w-full shrink justify-start py-1.5 text-left whitespace-normal max-md:h-auto" onClick={() => onPickCustomer(choice)}>
               {customerQuestion.numbered && <span className="min-w-5 rounded-sm border border-input bg-muted px-1 text-center text-xs leading-4.5 tabular-nums" aria-hidden="true">{i + 1}</span>}
-              <span className="line-clamp-2">{choice.name} <span className="font-normal text-muted-foreground tabular-nums">{customerDetail(choice)}</span></span>
+              {/* A long address is only cut when the names tell them apart. */}
+              <span className={cn(all.length > 1 && all.every(({ id, name }) => id === choice.id || name.toLowerCase() !== choice.name.toLowerCase()) && "line-clamp-2")}>{choice.name} <span className="font-normal text-muted-foreground tabular-nums">{customerDetail(choice)}</span></span>
             </Button>
           ))}
           <div className="flex w-full flex-wrap gap-1.5">
