@@ -183,6 +183,22 @@ describe("a customer chosen by hand while a spoken one is on its way", () => {
     expect(late(verma, chooseCustomer(verma, customers[0], null), "party Gupta Traders").draft).toMatchObject({ customer_id: 7, heard_customer: { name: "Gupta Traders" } });
   });
 
+  test("is not taken away by an answer to the question that was open before", () => {
+    const asked = say(EMPTY, "party Gupta").draft;
+    const clip = seen(asked);
+    // The search was only opened, or somebody was chosen in it.
+    for (const later of [markCustomer(asked), chooseCustomer(asked, customers[0], undefined), chooseCustomer(asked, customers[0], asked.heard_customer)]) {
+      const { draft, changes } = hear(later, clip, "pehla");
+      expect(draft.customer_id).toBe(later.customer_id);
+      expect(draft.heard).toEqual([{ key: "late", text: "pehla" }]);
+      expect(changes).toEqual([{ type: "heard" }]);
+    }
+    expect(hear(asked, clip, "pehla").draft.customer_id).toBe(8);
+    // An answer said after the search was opened is about what is on the screen then.
+    const searched = markCustomer(asked);
+    expect(hear(searched, seen(searched), "doosra").draft.customer_id).toBe(9);
+  });
+
   test("who is the one that was said needs no question", () => {
     expect(late(EMPTY, chooseCustomer(EMPTY, customers[0], undefined), "party Verma Book Depot").draft).toMatchObject({ customer_id: 7, heard_customer: null });
   });
