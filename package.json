@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "test": "bun test",
+    "test": "bun test --parallel",
     "start": "next start"
   },
   "dependencies": {
