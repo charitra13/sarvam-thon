@@ -316,6 +316,14 @@ describe("parseLine", () => {
     for (const text of ["10 pen rate 2,50", "10 pen ₹2,50", "10 pen @2,50", "10 pen rs.2,50", "10 pen 2,50 rupaye", "10 pen 2,50rs", "10 pen rate 1,5"]) expect([text, read(text).qty, read(text).rate]).toEqual([text, 10, null]);
   });
 
+  test("a dot under a letter changes nothing, in either of its two forms", () => {
+    const forms = (text) => [text, text.replace(/ढ\u093c/g, "\u095d").replace(/ज\u093c/g, "\u095b").replace(/ड\u093c/g, "\u095c")];
+    for (const [text, expected] of [
+      ["दो दर्ज\u093cन रबर", { qty: 24, unit: "pcs", name: "रबर" }], ["दो दरज\u093cन रबर", { qty: 24 }], ["10 पेन रेट ढ\u093cाई", { qty: 10, rate: 2.5 }], ["ढ\u093cाई सौ रबर", { qty: 250 }], ["ढाई सौ रबर", { qty: 250 }],
+      ["साढ\u093cे तीन सौ रबर", { qty: 350 }], ["डेढ सौ रबर", { qty: 150 }], ["अड\u093cतीस रबर", { qty: 38 }], ["दो हज\u093cार रबर", { qty: 2000 }], ["दस पैक\u093cेट रबर", { qty: 10, unit: "packet" }],
+    ]) for (const form of forms(text)) expect([form, read(form)]).toMatchObject([form, expected]);
+  });
+
   test("so after a number word is sau, as the voice service writes it", () => {
     for (const [text, qty] of [["दो सो रबर", 200], ["तीन सो पचास रबर", 350], ["do so rubber", 200], ["बारह सो रबर", 1200]]) expect([text, read(text).qty]).toEqual([text, qty]);
     expect(read("10 natraj pencil छः सो इक्कीस").name).toBe("natraj pencil छः सौ इक्कीस");
