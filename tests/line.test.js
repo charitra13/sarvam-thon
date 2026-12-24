@@ -492,6 +492,8 @@ describe("an amount that is not the price of one", () => {
       const { qty, unit, name, rate } = parseLine(`10 natraj pencil ${end}`);
       expect([end, qty, unit, name, rate]).toEqual([end, 10, null, "natraj pencil", 3]);
     }
+    // Right before a price "ek" is a number: "Doms Velcro Book Part 1".
+    for (const end of ["ek rate 3", "एक रेट तीन रुपये", "ek 3 rupaye"]) expect([end, parseLine(`10 velcro book part ${end}`)]).toMatchObject([end, { name: `velcro book part ${end.split(" ")[0]}`, rate: 3 }]);
     // "30 rupaye ke" may be the price of all ten, so its words stay to be asked about.
     expect(parseLine("10 natraj pencil 30 rupaye ke").name).toBe("natraj pencil ke");
     expect(parseLine("natraj pencil 30 rupaye ek packet")).toMatchObject({ qty: 1, unit: "packet", rate: 30 });
