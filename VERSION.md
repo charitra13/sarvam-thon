@@ -14,6 +14,8 @@
   with them.
 - Keep the line box and buttons above a phone's keyboard, and make the bill's controls easier to tap.
 - Read "rate ₹40", and "bala" after a number as "wala".
+- Stop taking an item's own number for the quantity, as in "8628 Sketch Book", or a size, as in "200 page
+  copy". Read "2 rupaye 05 paise" as 2.05, and empty a saved rate when the unit is changed.
 - Previews use `PREVIEW_DATABASE_URL` and stop if it is missing, so they can no longer change live bills.
 
 ## 2.0.0
