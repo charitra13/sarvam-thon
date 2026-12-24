@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createVoiceQueue } from "../lib/voice-queue.js";
-import { OFF, micGesture, micStatus, nextTick, step } from "../lib/voice-state.js";
+import { OFF, endsWithBill, micGesture, micStatus, nextTick, step } from "../lib/voice-state.js";
 
 // Plays events from the microphone being off, and gives back where that leads and what was asked of it.
 function play(...events) {
@@ -194,6 +194,24 @@ describe("a spoken finish", () => {
       commands: ["open", "record", "finish"],
     });
     expect(play(...HOLD_ON, ["release", 2000], ["end", 2010], ["finished", 2040]).state).toEqual({ phase: "off", reason: "ended" });
+  });
+
+  test("that comes back late does not end a recording that started after it", () => {
+    // What the screen knows when the words of clip 1 come back, and whether clip 1 was there before the microphone went on.
+    const ends = (events, clips, before) => {
+      const { state } = play(...events);
+      return endsWithBill({ status: micStatus(state), gesture: micGesture(state), clips }, before);
+    };
+    const said = { id: 1, status: "sending" };
+    const next = { id: 2, status: "recording" };
+    for (let n = 1; n <= HOLD_ON.length; n += 1) expect(ends(HOLD_ON.slice(0, n), [said, next], [1])).toBe(false);
+    for (let n = 1; n <= TAP_ON.length; n += 1) expect(ends(TAP_ON.slice(0, n), [said, next], [1])).toBe(false);
+    // Said in this listening, also with something said since, or after an older one that failed.
+    expect(ends(TAP_ON, [said, next], [])).toBe(true);
+    expect(ends(TAP_ON, [{ id: 0, status: "failed" }, said], [0])).toBe(true);
+    // Nothing is being recorded any more.
+    expect(ends([], [said], [])).toBe(true);
+    expect(ends([...HOLD_ON, ["release", 2000]], [said, next], [1])).toBe(true);
   });
 });
 

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { hearClip, lookAt, skipClip, stillStands, undoSpoken } from "../lib/spoken-bill.js";
 import { readSpoken } from "../lib/spoken.js";
+import { endsWithBill } from "../lib/voice-state.js";
 import { customerDetail, formatMoney } from "./format.js";
 import { useVoice } from "./useVoice.js";
 import { closeToasts, toast } from "@/components/ui/toast.js";
@@ -46,6 +47,7 @@ export function useSpokenBill({ draft: shown, draftRef, change, askRef, where, m
   const [noWords, setNoWords] = useState(null); // { by, at } of the note on the screen
   const [hidden, setHidden] = useState(false);
   const offerRef = useRef(null); // the last message with a button
+  const beforeRef = useRef([]); // the clips that were there when the microphone last went on
 
   function undo(done) {
     const undone = undoSpoken(draftRef.current, done);
@@ -93,13 +95,14 @@ export function useSpokenBill({ draft: shown, draftRef, change, askRef, where, m
     onLost: () => change((prev) => ({ ...prev, heard: [...(prev.heard ?? []), { key: makeKey(), lost: 1 }] })),
     // The microphone goes off as soon as someone says so. What was said before that can still be on its way.
     onWords(text) {
-      if (readSpoken(text, where()).some(({ type }) => type === "finish")) voice.end();
+      if (endsWithBill(voice, beforeRef.current) && readSpoken(text, where()).some(({ type }) => type === "finish")) voice.end();
     },
   });
   const { status, gesture, stopReason } = voice;
 
   useEffect(() => {
     if (status !== "starting") return;
+    beforeRef.current = voice.clips.map(({ id }) => id);
     clearNote();
     setHidden(false);
   }, [status]);
