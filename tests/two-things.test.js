@@ -1,6 +1,8 @@
 // Two products in one clip without a pause, for every two kinds of product the shop has: never one row.
 import { expect, test } from "bun:test";
-import { buildIndex } from "../lib/catalog.js";
+import { buildIndex, isLikeBrand, isProduct, saysOnly, tokens } from "../lib/catalog.js";
+import { addLineRow } from "../lib/draft.js";
+import { draftLine } from "../lib/match.js";
 import { readSpoken } from "../lib/spoken.js";
 import rows from "./fixtures/catalog.json";
 
@@ -25,4 +27,51 @@ test("a count before the second one starts another line", () => {
   }));
   expect(said).toBeGreaterThan(1300);
   expect(wrong).toEqual([]);
+}, 60000);
+
+// Typed, or added from the Heard list, such a line stays one row. It asks, and is sure only for an item whose own name has the
+// number right before that word, or has it as its code.
+const BRANDS = ["doms", "natraj", "apsara", "camlin", "cello", "reynolds", "linc", "classmate", "luxor", "sangam", "shivalal", "flair", "kangaro", "डोम्स", "नटराज", "सेलो", "क्लासमेट"];
+const hasTogether = (name, count, word) => {
+  const toks = tokens(name);
+  return toks.some((t, i) => parseInt(t.word) === count && toks[i + 1] && saysOnly(tokens(word), [toks[i + 1]]));
+};
+
+test("a brand counts as a product, and no line with a count in between is sure", () => {
+  const wrong = [];
+  let said = 0;
+  const check = (heard, count, second) => {
+    said += 1;
+    const [row] = addLineRow(index, [], heard, "k");
+    if (row.status === "sure" && !hasTogether(row.name, count, second)) wrong.push([heard, row.name]);
+    const actions = readSpoken(heard, { index });
+    if (actions.length === 1 && actions[0].type === "line" && row.status !== "sure") wrong.push([heard, "one row"]);
+  };
+  BRANDS.forEach((brand, a) => KINDS.forEach((kind, b) => {
+    const [count, two] = [[25, "25 "], [25, "पच्चीस "], [25, "twenty-five "], [25, "25"], [100, "100 "], [5, "paanch "]][(a + b) % 6];
+    check(`10 ${brand} ${two}${kind[b % 2]}`, count, kind[b % 2]);
+    check(`10 ${kind[a % 2]} ${two}${brand} rate 3`, count, brand);
+  }));
+  expect(wrong).toEqual([]);
+  expect(said).toBeGreaterThan(600);
+}, 60000);
+
+test("nor when some item of the brand has the number as its price, size or count", () => {
+  const wrong = [];
+  let said = 0;
+  for (const { item, toks } of index.entries) {
+    const brand = toks.find((t) => !t.num && isLikeBrand(t));
+    const product = toks.find((t) => t !== brand && isProduct(index, t));
+    if (!brand || !product) continue;
+    for (const n of new Set((item.name.match(/(?<![\d.])[1-9]\d*(?![\d.])/g) ?? []).map(Number))) {
+      const isPrice = new RegExp(`(?<!\\d)${n}\\s*(?:/-|\\+|@)|(?:mrp|rs|@)[\\s.]*${n}(?!\\d)`, "i").test(item.name);
+      if (n >= 100 && n % 50 && !isPrice) continue; // a code
+      const heard = `10 ${brand.word} ${n} ${product.word}`;
+      said += 1;
+      const row = draftLine(index, heard);
+      if (row.status === "sure" && !hasTogether(row.name, n, product.word)) wrong.push([heard, row.name]);
+    }
+  }
+  expect(wrong).toEqual([]);
+  expect(said).toBeGreaterThan(700);
 }, 60000);

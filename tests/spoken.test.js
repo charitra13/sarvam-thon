@@ -591,6 +591,7 @@ describe("a second count in English words, or joined to its product", () => {
 describe("a count right before a product, when one was named already", () => {
   test.each([
     "10 pen 25 marker rate 3", "दस पेन पच्चीस मार्कर रेट तीन", "10 pen twenty-five marker rate three", "10 pen twenty five marker", "10 pen 20marker rate 3", "10 pen 20pcs marker rate 3", "10 pencil 20scale rate 3", "10 pen 20file rate 3", "10 मार्कर 25 पेन",
+    "10 cello 25 marker", "10 pen 25 cello", "10 cello pachees marker", "दस सेलो पच्चीस मार्कर", "10 doms 20 marker", "10 natraj 20 apsara", "10 shivalal 90 book", "10 cello 100 marker",
     "10 cello marker 25 pen", "10 pen 5 wala 25 marker", "10 pen lal 25 marker neela", "10 rubber 25 eraser", "10 glue 5 stick",
   ])("%s: not one row", (text) => {
     expect(read(text)).toEqual([{ type: "unsure", text }]);

@@ -378,6 +378,21 @@ describe("matchLine", () => {
     for (const [heard, qty] of [["20 Fevicol SH", 20], ["200 Fevicol SH", 200], ["125 pcs Fevicol SH", 125]]) expect([heard, draftLine(learned(big), heard)]).toMatchObject([heard, { status: "sure", item_id: big, qty }]);
   });
 
+  test("a typed line that may hold two things asks", () => {
+    for (const heard of [
+      "10 pen 25 marker rate 3", "10 cello 25 marker", "10 pen 25 cello", "10 cello pachees marker", "10 cello twenty-five marker", "दस सेलो पच्चीस मार्कर", "10 cello 25marker", "10 pen 25pcs marker", "10 doms 8 stick", "10 doms 20 marker", "10 shivalal 90 book",
+      "10 camlin 200 brush", "10 sangam 500 ladger", "10 kangaro 1395 gum", "10 apsera 25 chalk", "10 natraj 12 scale",
+    ]) {
+      const { status, choices } = draftLine(index, heard);
+      expect([heard, status]).not.toEqual([heard, "sure"]);
+      if (heard === "10 cello 25 marker") expect(choices.map(({ name }) => name)).toContain("CELLO WB MARKER PEN 25/-");
+    }
+    // The number and the word stand together in the name, or the number is the item's code: 100 or more, and no price.
+    for (const [heard, name] of [
+      ["10 natraj 621 pencil", "Natraj Pencil 621"], ["10 luxor 902 marker", "LUXOR 902 PRO PAINT MARKER"], ["10 sangam No 5 notebook", "Sangam Notebook No 5 Paunia  194A"], ["10 cello wb marker pen 25 wala", "CELLO WB MARKER PEN 25/-"], ["das doms recit paanch eraser rate 3", "Doms Recit 5 Eraser"], ["10 sangam 2 canvas", "Sangam Ladger No 2 Canvas"],
+    ]) expect([heard, draftLine(index, heard)]).toMatchObject([heard, { status: "sure", qty: 10, name }]);
+  });
+
   test("a picked line with no words has nothing to remember", () => {
     for (const heard of [null, undefined, ""]) {
       expect(rememberedName(index, { heard, item_id: 1896 })).toBeNull();
