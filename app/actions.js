@@ -21,9 +21,8 @@ export async function saveBillAction(payload) {
   return attempt("Could not save the bill.", async () => {
     const { bill, error } = validateBill(payload);
     if (error) return { error };
-    const saved = await data.createBill(bill);
-    revalidatePath("/", "layout");
-    return saved;
+    // No revalidatePath: it would send the whole New bill page, catalog included, to a form that is about to leave it.
+    return data.createBill(bill);
   });
 }
 
