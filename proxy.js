@@ -5,17 +5,10 @@ const PUBLIC_PATHS = new Set([
   "/login",
   "/api/health/db",
   "/_next/image",
-  "/favicon.ico",
-  "/og-image.png",
 ]);
 
-function isPublic(pathname) {
-  return (
-    PUBLIC_PATHS.has(pathname) ||
-    pathname === "/_next/static" ||
-    pathname.startsWith("/_next/static/")
-  );
-}
+// Files anyone may have. Without this, every script and style runs this function too.
+export const config = { matcher: ["/((?!_next/static/|favicon\\.ico$|og-image\\.png$).*)"] };
 
 export function proxy(request) {
   const { pathname } = request.nextUrl;
@@ -28,7 +21,7 @@ export function proxy(request) {
     return NextResponse.next();
   }
 
-  if (isPublic(pathname) || authenticated) {
+  if (PUBLIC_PATHS.has(pathname) || authenticated) {
     return NextResponse.next();
   }
 
