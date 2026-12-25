@@ -18,6 +18,10 @@
   copy". Read "2 rupaye 05 paise" as 2.05, and empty a saved rate when the unit is changed.
 - Previews use `PREVIEW_DATABASE_URL` and stop if it is missing, so they can no longer change live bills.
 
+## 2.0.1
+
+- Match a typed line to its items about 6 times faster, with the same results.
+
 ## 2.0.0
 
 - Rename the app from Munshi to Mnemon.

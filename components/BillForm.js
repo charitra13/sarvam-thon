@@ -149,7 +149,8 @@ export default function BillForm({
 
   const itemsById = useMemo(() => new Map(allItems.map((item) => [item.id, item])), [allItems]);
   const customersById = useMemo(() => new Map(allCustomers.map((c) => [c.id, c])), [allCustomers]);
-  const index = useMemo(() => buildIndex(allItems, aliases), [allItems, aliases]);
+  // Not on the server: a bill has no lines there yet, and this takes about 100 ms of its time.
+  const index = useMemo(() => (typeof window === "undefined" ? null : buildIndex(allItems, aliases)), [allItems, aliases]);
 
   // Lines are added, then it ends: "settle" while something is left, "final" once nothing was.
   const [stage, setStage] = useState("add");
@@ -686,6 +687,7 @@ export default function BillForm({
         if (readStoredDraft() === storedRef.current) clearStoredDraft();
         // Replace, so Back does not reopen the filled-in form and invite a second save.
         router.replace(result.already_saved ? `/invoices/${result.id}?already=1` : `/invoices/${result.id}`);
+        router.refresh(); // so Back does not show pages from before this bill
         return;
       }
       setSaveError("Could not save the bill. Try again.");

@@ -567,7 +567,7 @@ describe("a clip that can't be read never stops the bill", () => {
   });
   test("when reading it fails, its words go to the heard list", () => {
     const logged = spyOn(console, "error").mockImplementation(() => {});
-    const broken = { ...index, entries: null };
+    const broken = { ...index, idf: null };
     expect(readSpoken(" 10 doms pencil ", { index: broken })).toEqual([{ type: "unsure", text: "10 doms pencil" }]);
     expect(readSpoken("party Verma, 10 doms pencil", { index: broken })).toEqual([{ type: "unsure", text: "party Verma, 10 doms pencil" }]);
     expect(logged).toHaveBeenCalled();

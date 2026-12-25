@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { countBills, getCustomer, searchBills } from "../../../../lib/data.js";
+import { getCustomer, searchBills } from "../../../../lib/data.js";
 import BillList from "../../../../components/BillList.js";
 import Page from "../../../../components/Page.js";
 import { parseBillSearchParams } from "../../../../components/format.js";
@@ -18,7 +18,7 @@ export default async function CustomerPage({ params, searchParams }) {
 
   const filters = parseBillSearchParams(await searchParams);
   const wanted = { ...filters, customer_id: customer.id };
-  const [found, counts] = await Promise.all([searchBills(wanted), countBills(wanted)]);
+  const found = await searchBills(wanted);
 
   const basePath = `/customers/${customer.id}`;
   const newBillHref = `/invoices/new?customer=${customer.id}`;
@@ -42,7 +42,6 @@ export default async function CustomerPage({ params, searchParams }) {
       </Card>
       <BillList
         {...found}
-        counts={counts}
         basePath={basePath}
         filters={filters}
         placeholder="Bill number, item or amount"

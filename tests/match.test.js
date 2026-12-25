@@ -77,3 +77,10 @@ describe("candidate retrieval", () => {
     for (const description of ["Doms", "Natraj", "621", "pen 20"]) expect(findCandidates(index, description).weak).toBe(true);
   });
 });
+
+test("looking words up by their letter pairs finds the same items as comparing with every word", () => {
+  const everyWord = { get: () => [...index.vocab.values()] };
+  const full = { ...index, near: new Map(), byPair: everyWord };
+  const misheard = items.filter((_, i) => i % 25 === 0).flatMap(({ name }) => [name, name.toLowerCase().replace(/[aeiou]/, ""), name.split(" ").reverse().join(" ")]);
+  for (const text of [...misheard, "नटराज पेंसिल", "dom pensil", "x", "621"]) expect([text, findCandidates(index, text)]).toEqual([text, findCandidates(full, text)]);
+});

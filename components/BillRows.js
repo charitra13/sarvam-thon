@@ -31,15 +31,15 @@ export default function BillRows({ bills, label, showCustomer = true }) {
             return (
               <TableRow key={bill.id}>
                 <TableCell className="pl-5">
-                  <Link className={cn("font-medium underline-offset-4 hover:underline max-md:py-3", name.length > 14 ? "wrap-anywhere" : "whitespace-nowrap")} href={`/invoices/${bill.id}`}>{name}</Link>
+                  <Link className={cn("font-medium underline-offset-4 hover:underline max-md:py-3", name.length > 14 ? "wrap-anywhere" : "whitespace-nowrap")} href={`/invoices/${bill.id}`} prefetch={false}>{name}</Link>
                   <div className="text-muted-foreground @xl/bills:hidden">
                     <span className="flex flex-wrap gap-x-3">{formatBillDate(bill.invoice_date)}{cancelled && <Status cancelled />}</span>
-                    {showCustomer && <Link className="-mb-3 block py-2.5 wrap-anywhere" href={`/customers/${bill.customer_id}`}>{bill.customer}</Link>}
+                    {showCustomer && <Link className="-mb-3 block py-2.5 wrap-anywhere" href={`/customers/${bill.customer_id}`} prefetch={false}>{bill.customer}</Link>}
                   </div>
                 </TableCell>
                 {showCustomer && (
                   <TableCell className={wide}>
-                    <Link className="wrap-anywhere underline-offset-4 hover:underline" href={`/customers/${bill.customer_id}`}>{bill.customer}</Link>
+                    <Link className="wrap-anywhere underline-offset-4 hover:underline" href={`/customers/${bill.customer_id}`} prefetch={false}>{bill.customer}</Link>
                   </TableCell>
                 )}
                 <TableCell className={cn(wide, "whitespace-nowrap text-muted-foreground tabular-nums")}>{formatBillDate(bill.invoice_date)}</TableCell>
@@ -49,7 +49,7 @@ export default function BillRows({ bills, label, showCustomer = true }) {
                 </TableCell>
                 <TableCell className={cn(wide, "py-0 pr-5")}>
                   <div className="flex justify-end gap-1.5">
-                    <Link className={action} href={`/invoices/${bill.id}`} aria-label={`Open ${name}`} title="Open"><EyeIcon /></Link>
+                    <Link className={action} href={`/invoices/${bill.id}`} prefetch={false} aria-label={`Open ${name}`} title="Open"><EyeIcon /></Link>
                     <Link className={action} href={`/invoices/${bill.id}?print=1`} prefetch={false} aria-label={`Print ${name}`} title="Print"><PrinterIcon /></Link>
                   </div>
                 </TableCell>
