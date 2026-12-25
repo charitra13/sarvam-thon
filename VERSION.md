@@ -3,6 +3,9 @@
 ## 2.0.1
 
 - Match a typed line to its items about 6 times faster, with the same results.
+- Speed up bill lists, ⌘K search, opening New bill, and saving a bill: count matching bills once, build
+  the item index once in the browser, stop reloading the item list on save, stop prefetching every list row,
+  and skip the login check for static files.
 
 ## 2.0.0
 
