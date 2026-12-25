@@ -1,5 +1,9 @@
 # Version history
 
+## 2.0.1
+
+- Match a typed line to its items about 6 times faster, with the same results.
+
 ## 2.0.0
 
 - Rename the app from Munshi to Mnemon.
