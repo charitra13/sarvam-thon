@@ -7,8 +7,8 @@ const PUBLIC_PATHS = new Set([
   "/_next/image",
 ]);
 
-// Files anyone may have. Without this, every script and style runs this function too.
-export const config = { matcher: ["/((?!_next/static/|favicon\\.ico$|og-image\\.png$).*)"] };
+// Files anyone may have. Without this, every script, style and voice-detector asset runs this function too.
+export const config = { matcher: ["/((?!_next/static/|vad/|favicon\\.ico$|og-image\\.png$).*)"] };
 
 export function proxy(request) {
   const { pathname } = request.nextUrl;
