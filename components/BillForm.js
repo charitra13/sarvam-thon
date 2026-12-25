@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { addCustomerAction, saveBillAction } from "../app/actions.js";
+import { saveBillAction } from "../app/actions.js";
 import { validateBill } from "../lib/bill.js";
 import { buildIndex } from "../lib/catalog.js";
 import {
@@ -11,6 +11,7 @@ import {
   addLineRow,
   answerFromText,
   buildBillPayload,
+  chooseCustomer,
   computeBillSummary,
   createDraft,
   editRowQty,
@@ -19,6 +20,7 @@ import {
   findErrorRowIndex,
   hasDraftConflict,
   isDraftEmpty,
+  markCustomer,
   nextQuestion,
   pickRowItem,
   removeRow,
@@ -26,18 +28,27 @@ import {
   serializeDraft,
   markRowOnce,
 } from "../lib/draft.js";
+import { whatIsLeft } from "../lib/left.js";
+import { activeAsk, customersFor } from "../lib/spoken-bill.js";
+import BillNotices from "./BillNotices.js";
 import BillRow, { rowGrid } from "./BillRow.js";
-import { normText, preventEnterSave } from "./RowPicker.js";
-import { Money } from "./Figures.js";
-import { formatBillDate } from "./format.js";
-import { useActiveInView } from "./useActiveInView.js";
+import { FinalActions, LineEntry, RunningTotal } from "./Composer.js";
+import CustomerField from "./CustomerField.js";
+import FinalBill from "./FinalBill.js";
+import MicButton from "./MicButton.js";
+import { preventEnterSave } from "./RowPicker.js";
+import { formatBillDate, formatMoney } from "./format.js";
+import { useDock } from "./useDock.js";
+import { useSpokenBill } from "./useSpokenBill.js";
 import { cn } from "@/lib/utils";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Toaster, closeToasts } from "@/components/ui/toast.js";
 
-const digitsOnly = (value) => String(value ?? "").replace(/\D+/g, "");
+// How long after someone last scrolled or tapped the bill they are taken to be reading it.
+const READING_MS = 8000;
 
 function makeUuid() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -66,15 +77,17 @@ function readStoredDraft() {
 }
 
 function writeStoredDraft(draft) {
+  const text = isDraftEmpty(draft) ? null : serializeDraft(draft);
   try {
-    if (isDraftEmpty(draft)) {
+    if (text === null) {
       window.localStorage.removeItem(DRAFT_KEY);
     } else {
-      window.localStorage.setItem(DRAFT_KEY, serializeDraft(draft));
+      window.localStorage.setItem(DRAFT_KEY, text);
     }
   } catch {
     // Ignore storage quota or private-mode errors.
   }
+  return text;
 }
 
 function clearStoredDraft() {
@@ -93,6 +106,19 @@ function mergeById(base, extra) {
   return [...seen.values()];
 }
 
+// Where to go when one of a list is removed: the one after it, or else the one before.
+function keyBeside(list, key) {
+  const at = list.findIndex((entry) => entry.key === key);
+  return (list[at + 1] ?? list[at - 1])?.key;
+}
+
+function describeAdded(row) {
+  const name = row.name || row.heard;
+  if (row.status === "ask") return `Added: ${name}. Needs an answer, ${row.choices.length} choices. Type 1 to ${row.choices.length} and press Enter to pick.`;
+  if (row.status === "none") return `Added: ${name}. No match found.`;
+  return `Added: ${[name, row.qty != null ? `qty ${row.qty}` : "quantity needed", row.unit_price == null && "rate needed"].filter(Boolean).join(", ")}.`;
+}
+
 export default function BillForm({
   items: initialItems,
   categories: initialCategories,
@@ -105,7 +131,6 @@ export default function BillForm({
   const router = useRouter();
   const baseId = useId();
   const customerInputId = `${baseId}-customer`;
-  const customerListId = `${baseId}-customer-list`;
   const lineInputId = `${baseId}-line`;
 
   const [extraItems, setExtraItems] = useState([]);
@@ -127,6 +152,8 @@ export default function BillForm({
   // Not on the server: a bill has no lines there yet, and this takes about 100 ms of its time.
   const index = useMemo(() => (typeof window === "undefined" ? null : buildIndex(allItems, aliases)), [allItems, aliases]);
 
+  // Lines are added, then it ends: "settle" while something is left, "final" once nothing was.
+  const [stage, setStage] = useState("add");
   const [draft, setDraft] = useState(() => ({
     save_key: "",
     customer_id: null,
@@ -140,40 +167,69 @@ export default function BillForm({
   const [conflict, setConflict] = useState(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const [customerQuery, setCustomerQuery] = useState("");
-  const [editingCustomer, setEditingCustomer] = useState(false);
-  const [customerListOpen, setCustomerListOpen] = useState(false);
-  const [activeCustomerIdx, setActiveCustomerIdx] = useState(0);
-  const [showAddCustomer, setShowAddCustomer] = useState(false);
-  const [newCustomerName, setNewCustomerName] = useState("");
-  const [newCustomerPhone, setNewCustomerPhone] = useState("");
-  const [addCustomerError, setAddCustomerError] = useState("");
-  const [addingCustomer, setAddingCustomer] = useState(false);
-
   const [lineText, setLineText] = useState("");
   const [pickerState, setPickerState] = useState({ key: null, autoFocus: false });
+  const [searching, setSearching] = useState([]); // lines, or "customer", whose open search has words in it
   const [guideKey, setGuideKey] = useState(null);
   const [announcement, setAnnouncement] = useState("");
   const [saveError, setSaveError] = useState("");
   const [errorRowIdx, setErrorRowIdx] = useState(null);
   const [savedElsewhere, setSavedElsewhere] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState(0);
 
+  // The bill as it is now. Several recordings can come back before the next render.
+  const draftRef = useRef(draft);
+  // Whoever last added something by voice should not get the phone's keyboard.
+  const byVoiceRef = useRef(false);
+  const pointerRef = useRef(null); // "touch" or "mouse" for the last press, null for a key
+  const touchedAtRef = useRef(0);
+  const mayScrollRef = useRef(true); // only a spoken change can be told not to
+  const showKeyRef = useRef(null);
+  const goOnRef = useRef(false); // Enter in a field asks for the next thing left
   const didInitRef = useRef(false);
   const readyRef = useRef(false);
   const savedRef = useRef(false);
+  const storedRef = useRef(null); // the draft as this tab last stored it
   const savingRef = useRef(false);
+  const askRef = useRef(null); // the question on the screen
   const announceSeqRef = useRef(0);
 
-  const customerInputRef = useRef(null);
-  const newCustomerPhoneRef = useRef(null);
+  const customerRef = useRef(null);
   const billDateRef = useRef(null);
   const billNoRef = useRef(null);
   const lineInputRef = useRef(null);
   const rowRefs = useRef(new Map());
-  const dockRef = useRef(null);
+  const linesRef = useRef(null);
+  const finalRef = useRef(null);
+  // A notice that makes the bar taller must not hide the newest line.
+  const dockRef = useDock((grown) => {
+    if (stage !== "final" && isEndInView(grown)) window.scrollBy(0, grown);
+  });
+  const resetRef = useRef(null); // Start over, or Keep once it asks
+  const findFocusRef = useRef(null); // finds what gets the focus next
   const lastQuestionRef = useRef(null);
-  const customerListRef = useActiveInView(activeCustomerIdx, customerQuery);
+  const [inField, setInField] = useState(false);
+
+  const change = useCallback((next) => {
+    draftRef.current = next(draftRef.current);
+    setDraft(draftRef.current);
+    setSaveError("");
+    setErrorRowIdx(null);
+  }, []);
+  const changeRow = useCallback((key, next) => {
+    change((prev) => ({ ...prev, rows: prev.rows.map((row) => (row.key === key ? next(row) : row)) }));
+  }, [change]);
+
+  // A new item or customer changes the bill once the server has it, so a save has to wait for it.
+  const whileAdding = useCallback(async (request) => {
+    setAdding((n) => n + 1);
+    try {
+      return await request;
+    } finally {
+      setAdding((n) => n - 1);
+    }
+  }, []);
 
   const announce = useCallback((message) => {
     announceSeqRef.current += 1;
@@ -200,7 +256,7 @@ export default function BillForm({
 
     if (restored && !isDraftEmpty(restored)) {
       const conflictKind = hasDraftConflict(restored, { fromBill, initialCustomerId });
-      setDraft(restored);
+      change(() => restored);
       if (conflictKind) {
         setConflict(conflictKind);
       } else {
@@ -215,7 +271,7 @@ export default function BillForm({
         fromBill,
         makeKey: makeRowKey,
       });
-      setDraft(fresh);
+      change(() => fresh);
       if (initialCustomerId && !fromBill) {
         requestAnimationFrame(() => lineInputRef.current?.focus());
       }
@@ -223,246 +279,249 @@ export default function BillForm({
 
     readyRef.current = true;
     setReady(true);
-  }, [itemsById, index, customersById, defaultDate, fromBill, initialCustomerId, announce]);
+  }, [itemsById, index, customersById, defaultDate, fromBill, initialCustomerId, announce, change]);
+
+  const selectedCustomer = draft.customer_id != null ? customersById.get(draft.customer_id) ?? null : null;
+
+  // The newest question comes first, until the bill has ended and guideKey takes them from the top.
+  const question = activeQuestion(draft.rows, { guideKey, pickerKey: pickerState.key });
+  const questionKey = question?.key ?? null;
+  const charges = draft.charges ?? [];
+  const summary = useMemo(() => computeBillSummary(draft.rows, draft.charges), [draft.rows, draft.charges]);
+
+  const mayOpenKeyboard = () => !byVoiceRef.current || pointerRef.current !== "touch";
+  const focusLineBox = useCallback(() => {
+    if (!mayOpenKeyboard()) return;
+    requestAnimationFrame(() => (lineInputRef.current ? lineInputRef.current.focus() : finalRef.current?.focus({ preventScroll: true })));
+  }, []);
+
+  // For a button that goes away with the focus on it. A tap must not open the phone's keyboard or move the page.
+  const passFocus = useCallback((find) => {
+    findFocusRef.current = find;
+  }, []);
+  // Without its last line a final bill goes back to the line box, which is only there after one more render.
+  useEffect(() => {
+    const el = findFocusRef.current?.();
+    if (!el) return;
+    findFocusRef.current = null;
+    if (document.activeElement !== document.body || (pointerRef.current === "touch" && el.matches("input"))) return;
+    el.focus({ preventScroll: Boolean(pointerRef.current) });
+  });
+
+  // After a tap on something in a row that then goes away.
+  const focusAfter = useCallback((key) => {
+    if (byVoiceRef.current) requestAnimationFrame(() => rowRefs.current.get(key)?.el?.focus({ preventScroll: true }));
+    else focusLineBox();
+  }, [focusLineBox]);
+
+  // Brings the row that just changed into view once it is on the page. After an answer that is the next
+  // question, which can be anywhere on a long bill.
+  useEffect(() => {
+    const nextKey = lastQuestionRef.current && questionKey !== lastQuestionRef.current ? questionKey : null;
+    if (mayScrollRef.current) rowRefs.current.get(showKeyRef.current ?? nextKey)?.el?.scrollIntoView({ block: "nearest" });
+    lastQuestionRef.current = questionKey;
+    showKeyRef.current = null;
+    mayScrollRef.current = true;
+  }, [draft, questionKey]);
+
+  useEffect(() => {
+    const touched = (event) => {
+      if (event.type === "pointerdown" || event.type === "keydown") pointerRef.current = event.pointerType ?? null;
+      if (event.type === "wheel" || event.type === "touchmove" || linesRef.current?.contains(event.target)) touchedAtRef.current = Date.now();
+    };
+    const listeners = new AbortController();
+    for (const type of ["pointerdown", "touchmove", "wheel", "keydown"]) window.addEventListener(type, touched, { passive: true, signal: listeners.signal });
+    return () => listeners.abort();
+  }, []);
+
+  const isInField = () => {
+    const field = document.activeElement;
+    if (!field?.matches("input, select")) return false;
+    return field === lineInputRef.current ? Boolean(field.value.trim()) : !dockRef.current?.contains(field);
+  };
+
+  const isEndInView = (covered = 0) => linesRef.current.getBoundingClientRect().bottom <= dockRef.current.getBoundingClientRect().top + covered + 80;
+
+  // A new line comes into view when the end of the bill already was, or when nobody is reading further up.
+  function mayScroll() {
+    if (isInField() && document.activeElement !== lineInputRef.current) return false;
+    return isEndInView() || Date.now() - touchedAtRef.current > READING_MS;
+  }
+
+  // The question as it is now: a customer who is still being added answers the one from when that began.
+  const askedCustomer = draft.heard_customer;
+  const selectCustomer = useCallback((customer) => {
+    change((prev) => chooseCustomer(prev, customer, askedCustomer));
+    customerRef.current?.close();
+    announce(`Customer set to ${customer.name}.`);
+    focusLineBox();
+  }, [change, announce, focusLineBox, askedCustomer]);
+
+  // For a typed line. Spoken ones come through useSpokenBill.
+  const addLine = useCallback((text) => {
+    const [added] = addLineRow(index, [], text, makeRowKey());
+    if (!added) return;
+    change((prev) => ({ ...prev, rows: [...prev.rows, added] }));
+    setGuideKey(null);
+    announce(describeAdded(added));
+    showKeyRef.current = added.key;
+  }, [index, change, announce]);
+
+  const { voice, micNotice, micFailed, hideMicNotice } = useSpokenBill({
+    draft,
+    draftRef,
+    change,
+    askRef,
+    where: () => ({
+      index,
+      customers: allCustomers,
+      isPicking: (key) => pickerState.key === key || searching.includes(key),
+      // An empty field is waiting to be filled, and voice can do that too.
+      isTyping: (key) => Boolean(document.activeElement?.value) && [`qty-${key}`, `unit-${key}`, `rate-${key}`].includes(document.activeElement.id),
+    }),
+    makeKey: makeRowKey,
+    disabled: !ready || saving,
+    onChanges(changes) {
+      byVoiceRef.current = true;
+      mayScrollRef.current = mayScroll();
+      const said = [];
+      for (const { type, row, after, name, byHand } of changes) {
+        if (type === "line") {
+          setGuideKey(null);
+          said.push(describeAdded(row));
+        }
+        if (type === "line" || type === "qty" || type === "rate") showKeyRef.current = (row ?? after).key;
+        // Closes the form for a customer heard before, and one still being added no longer goes on the bill.
+        if (type === "customer" || (type === "ask_customer" && !byHand)) customerRef.current?.close();
+        if (type === "ask_customer") {
+          said.push(`Heard customer ${name}. Choose the customer.`);
+          if (!byHand && !customersFor(allCustomers, name).length) customerRef.current?.add(name, { focus: false });
+        }
+        if (type === "heard") said.push("Some words were not clear. They are above the line box.");
+      }
+      if (said.length) announce(said.join(" "));
+    },
+    onUndone(key) {
+      announce("Undone.");
+      showKeyRef.current = key;
+    },
+    onChangeCustomer: () => customerRef.current?.search(),
+    onListen() {
+      byVoiceRef.current = true;
+      setStage("add");
+      setGuideKey(null);
+    },
+    onEnd: () => setStage((now) => (now === "add" ? "settle" : now)),
+  });
+
+  // What a lone 1, 2 or 3 answers, and "pehla" by voice. A recording that failed takes the place of the
+  // customer's choices, and nobody can answer what they can't see.
+  const openAsk = activeAsk(draft, { customers: allCustomers, guideKey, pickerKey: pickerState.key });
+  const ask = openAsk?.customer && voice.clips.some(({ status }) => status === "failed") ? null : openAsk;
+  useEffect(() => {
+    askRef.current = ask;
+  });
+  const customerQuestion = draft.heard_customer && {
+    name: draft.heard_customer.name,
+    choices: customersFor(allCustomers, draft.heard_customer.name),
+    numbered: Boolean(ask?.customer),
+  };
+  const answers = ask && `1${ask.choices.length > 1 ? `–${ask.choices.length}` : ""}`;
+  const answerHint = ask && `${answers} for ${ask.row ? `line ${draft.rows.indexOf(ask.row) + 1}` : "customer"}`;
 
   useEffect(() => {
     if (!readyRef.current || savedRef.current) return;
-    writeStoredDraft(draft);
-  }, [draft]);
+    storedRef.current = writeStoredDraft({ ...draft, unwritten: voice.clips.length });
+  }, [draft, voice.clips.length]);
 
-  // The bar with the line box sticks to the bottom, so scrolling must stop short of it.
-  useEffect(() => {
-    const root = document.documentElement;
-    const watch = new ResizeObserver(([entry]) => {
-      root.style.scrollPaddingBottom = `${Math.ceil(entry.target.offsetHeight) + 16}px`;
-    });
-    watch.observe(dockRef.current);
-    return () => {
-      watch.disconnect();
-      root.style.scrollPaddingBottom = "";
-    };
-  }, []);
+  const left = whatIsLeft(draft, { clips: voice.clips, adding: adding > 0, typed: Boolean(lineText.trim()), searching });
+  const next = left[0];
 
-  const selectedCustomer = draft.customer_id != null ? customersById.get(draft.customer_id) ?? null : null;
-  const showCustomerInput = !selectedCustomer || editingCustomer;
-
-  const customerMatches = useMemo(() => {
-    const q = normText(customerQuery);
-    if (!q) return allCustomers.slice(0, 25);
-    const qDigits = digitsOnly(q);
-    const list = [];
-    for (const c of allCustomers) {
-      const nameMatch = normText(c.name).includes(q);
-      const phoneRaw = String(c.phone ?? "").toLowerCase();
-      const phoneMatch = phoneRaw.includes(q) || (qDigits.length >= 2 && digitsOnly(phoneRaw).includes(qDigits));
-      if (nameMatch || phoneMatch) {
-        list.push(c);
-        if (list.length >= 25) break;
-      }
-    }
-    return list;
-  }, [allCustomers, customerQuery]);
-
-  const trimmedCustomerQuery = customerQuery.trim().replace(/\s+/g, " ");
-  const hasExactCustomer = trimmedCustomerQuery
-    ? allCustomers.some((c) => normText(c.name) === normText(trimmedCustomerQuery))
-    : true;
-  const offerAddCustomer = Boolean(trimmedCustomerQuery) && !hasExactCustomer;
-  const totalCustomerOptions = customerMatches.length + (offerAddCustomer ? 1 : 0);
-
-  useEffect(() => {
-    setActiveCustomerIdx(0);
-  }, [customerQuery]);
-
-  const question = activeQuestion(draft.rows, { guideKey, pickerKey: pickerState.key });
-  const questionKey = question?.key ?? null;
-  // What a lone 1, 2 or 3 would answer. A line that is being searched by hand waits for that.
-  const answerable = question?.choices.length && pickerState.key !== questionKey ? question : null;
-  const answerableIdx = draft.rows.indexOf(answerable);
-
-  const summary = useMemo(() => computeBillSummary(draft.rows), [draft.rows]);
-
-  // After an answer the next question can be anywhere on a long bill.
-  useEffect(() => {
-    if (lastQuestionRef.current && questionKey) rowRefs.current.get(questionKey)?.el?.scrollIntoView({ block: "nearest" });
-    lastQuestionRef.current = questionKey;
-  }, [questionKey]);
-
-  const focusLineBox = useCallback(() => {
-    requestAnimationFrame(() => lineInputRef.current?.focus());
-  }, []);
-
-  const selectCustomer = useCallback((customer) => {
-    setDraft((prev) => ({ ...prev, customer_id: customer.id }));
-    setCustomerQuery("");
-    setEditingCustomer(false);
-    setCustomerListOpen(false);
-    setShowAddCustomer(false);
-    setAddCustomerError("");
-    setSaveError("");
-    announce(`Customer set to ${customer.name}.`);
-    focusLineBox();
-  }, [announce, focusLineBox]);
-
-  const openAddCustomer = useCallback(() => {
-    setNewCustomerName(trimmedCustomerQuery);
-    setNewCustomerPhone("");
-    setAddCustomerError("");
-    setCustomerListOpen(false);
-    setShowAddCustomer(true);
-    requestAnimationFrame(() => newCustomerPhoneRef.current?.focus());
-  }, [trimmedCustomerQuery]);
-
-  async function handleAddCustomerSubmit(e) {
-    e.preventDefault();
-    if (addingCustomer) return;
-    setAddCustomerError("");
-    const name = newCustomerName.trim().replace(/\s+/g, " ");
-    const phone = newCustomerPhone.trim();
-    if (!name) {
-      setAddCustomerError("Enter the customer name.");
-      return;
-    }
-
-    setAddingCustomer(true);
-    try {
-      const result = await addCustomerAction({ name, phone: phone || null });
-      if (result?.error) {
-        setAddCustomerError(result.error);
-        return;
-      }
-      if (result?.customer) {
-        const added = {
-          id: result.customer.id,
-          name: result.customer.name,
-          phone: result.customer.phone ?? null,
-        };
-        setExtraCustomers((prev) => [...prev, added]);
-        selectCustomer(added);
-      } else {
-        setAddCustomerError("Could not add the customer.");
-      }
-    } catch {
-      setAddCustomerError("Could not reach the server. Check your connection or sign in, then try again.");
-    } finally {
-      setAddingCustomer(false);
-    }
+  function goTo({ kind, key, field }, { focus }) {
+    const row = rowRefs.current.get(key);
+    const box = (el) => el?.querySelector('[data-choice], input[type="search"]');
+    if (kind === "question") {
+      setGuideKey(key);
+      row?.el?.scrollIntoView({ block: "nearest" });
+      if (!focus) return;
+      // The line box takes the number; a line without choices has its own search.
+      const takesNumber = lineInputRef.current && row?.el?.querySelector("[data-choice]");
+      if (takesNumber && byVoiceRef.current) row.el.focus({ preventScroll: true });
+      else (takesNumber ? lineInputRef.current : box(row?.el))?.focus({ preventScroll: true });
+    } else if (kind === "search" && row) {
+      if (!focus) return;
+      box(row.el)?.scrollIntoView({ block: "nearest" });
+      box(row.el)?.focus({ preventScroll: true });
+    } else if (kind === "missing") {
+      row?.el?.scrollIntoView({ block: "nearest" });
+      if (focus) (field === "rate" ? row?.rateInput : row?.qtyInput)?.focus({ preventScroll: true });
+    } else if (kind === "charge") {
+      const el = finalRef.current?.querySelector(`[data-charge="${key}"]`);
+      el?.scrollIntoView({ block: "nearest" });
+      if (focus) el?.querySelectorAll("input")[field === "name" ? 0 : 1].focus({ preventScroll: true });
+    } else if (key === "customer" && !draft.heard_customer) {
+      if (focus) customerRef.current?.search();
+      else customerRef.current?.show();
+    } else if (kind === "typed" && focus) lineInputRef.current?.focus();
   }
 
-  function handleCustomerKeyDown(e) {
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      if (!customerListOpen) {
-        setCustomerListOpen(true);
-        return;
-      }
-      if (totalCustomerOptions > 0) {
-        setActiveCustomerIdx((prev) => (prev + 1) % totalCustomerOptions);
-      }
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      if (!customerListOpen) {
-        setCustomerListOpen(true);
-        return;
-      }
-      if (totalCustomerOptions > 0) {
-        setActiveCustomerIdx((prev) => (prev - 1 + totalCustomerOptions) % totalCustomerOptions);
-      }
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      if (!customerListOpen) {
-        setCustomerListOpen(true);
-        return;
-      }
-      if (activeCustomerIdx < customerMatches.length) {
-        selectCustomer(customerMatches[activeCustomerIdx]);
-      } else if (offerAddCustomer) {
-        openAddCustomer();
-      }
-    } else if (e.key === "Escape") {
-      if (customerListOpen) {
-        e.preventDefault();
-        setCustomerListOpen(false);
-      } else if (editingCustomer && selectedCustomer) {
-        e.preventDefault();
-        setEditingCustomer(false);
-        setCustomerQuery("");
-      }
-    }
+  function handleDone() {
+    byVoiceRef.current = false;
+    setStage("settle");
+    if (next) goTo(next, { focus: true });
   }
 
-  // Single entry point for adding a typed (or later spoken) bill line.
-  const addLine = useCallback((text) => {
-    const trimmed = String(text ?? "").trim();
-    if (!trimmed) return null;
-    const key = makeRowKey();
-    const [added] = addLineRow(index, [], trimmed, key);
-    if (!added) return null;
-
-    setDraft((prev) => ({ ...prev, rows: [...prev.rows, added] }));
-    setGuideKey(null);
-    setSaveError("");
-    setErrorRowIdx(null);
-
-    if (added.status === "sure") {
-      const bits = [added.name];
-      bits.push(added.qty != null ? `qty ${added.qty}` : "quantity needed");
-      if (added.unit_price == null) bits.push("rate needed");
-      announce(`Added: ${bits.join(", ")}.`);
-    } else if (added.status === "ask") {
-      announce(`Added: ${added.name || added.heard}. Needs an answer, ${added.choices.length} choices. Type 1 to ${added.choices.length} and press Enter to pick.`);
+  // Goes through what is left, once the microphone is off and every recording is on the bill: until then an
+  // answer can still be on its way to the question on the screen. It also waits while someone is typing in a
+  // field, or the first digit of a quantity would already count as done.
+  const nothingToSettle = !draft.rows.length && !left.some(({ kind }) => kind === "heard");
+  const nextId = next ? `${next.kind} ${next.key} ${next.field}` : "";
+  useEffect(() => {
+    if (stage === "add") return;
+    setInField(isInField());
+    if (!voice.settled) setStage("settle");
+    else if (nothingToSettle) setStage("add");
+    else if (stage === "final") {
+      if (next?.kind === "question") setStage("settle"); // it is answered in the line box
     } else {
-      announce(`Added: ${added.name || added.heard}. No match found.`);
+      const first = left.find(({ kind }) => kind === "question");
+      if (first) setGuideKey(first.key);
+      if (isInField()) return;
+      if (next) goTo(next, { focus: goOnRef.current });
+      else setStage("final");
+      goOnRef.current = false;
     }
+  }, [stage, voice.settled, nextId, nothingToSettle, inField, guideKey === null]);
 
-    requestAnimationFrame(() => {
-      rowRefs.current.get(key)?.el?.scrollIntoView({ block: "nearest" });
-    });
-    return added;
-  }, [index, announce]);
+  useEffect(() => {
+    if (stage !== "final") return;
+    announce(`Final bill. Total ${formatMoney(summary.total)}.`);
+    finalRef.current?.focus({ preventScroll: true });
+    // The bar has changed height, and the page's scroll padding follows a frame later.
+    requestAnimationFrame(() => requestAnimationFrame(() => finalRef.current?.scrollIntoView({ block: "end" })));
+  }, [stage]);
 
   const handleTogglePicker = useCallback((key, open) => {
     setPickerState(open ? { key, autoFocus: true } : { key: null, autoFocus: false });
-    if (!open) focusLineBox();
-  }, [focusLineBox]);
-
-  const handleQtyChange = useCallback((key, value) => {
-    setDraft((prev) => ({
-      ...prev,
-      rows: prev.rows.map((r) => (r.key === key ? editRowQty(r, value) : r)),
-    }));
-    setSaveError("");
-    setErrorRowIdx(null);
+    if (!open) focusAfter(key);
+  }, [focusAfter]);
+  const handleSearching = useCallback((key, typed) => {
+    setSearching((keys) => (keys.includes(key) === typed ? keys : typed ? [...keys, key] : keys.filter((other) => other !== key)));
+  }, []);
+  const closePicker = useCallback((key) => {
+    setPickerState((prev) => (prev.key === key ? { key: null, autoFocus: false } : prev));
   }, []);
 
-  const handleUnitChange = useCallback((key, value) => {
-    setDraft((prev) => ({
-      ...prev,
-      rows: prev.rows.map((r) => (r.key === key ? editRowUnit(r, value) : r)),
-    }));
-  }, []);
-
-  const handleRateChange = useCallback((key, value) => {
-    setDraft((prev) => ({
-      ...prev,
-      rows: prev.rows.map((r) => (r.key === key ? editRowRate(r, value) : r)),
-    }));
-    setSaveError("");
-    setErrorRowIdx(null);
-  }, []);
+  const handleQtyChange = useCallback((key, value) => changeRow(key, (row) => editRowQty(row, value)), [changeRow]);
+  const handleUnitChange = useCallback((key, value) => changeRow(key, (row) => editRowUnit(row, value)), [changeRow]);
+  const handleRateChange = useCallback((key, value) => changeRow(key, (row) => editRowRate(row, value)), [changeRow]);
 
   const handlePickItem = useCallback((key, item) => {
-    setDraft((prev) => ({
-      ...prev,
-      rows: prev.rows.map((r) => (r.key === key ? pickRowItem(r, item) : r)),
-    }));
-    setPickerState((prev) => (prev.key === key ? { key: null, autoFocus: false } : prev));
-    setSaveError("");
-    setErrorRowIdx(null);
+    changeRow(key, (row) => pickRowItem(row, item));
+    closePicker(key);
     announce(`Selected ${item.name}.`);
-    focusLineBox();
-  }, [announce, focusLineBox]);
+    focusAfter(key);
+  }, [changeRow, closePicker, announce, focusAfter]);
 
   const handleCreateItem = useCallback((key, rawItem) => {
     const slimItem = {
@@ -473,151 +532,139 @@ export default function BillForm({
     };
     setExtraItems((prev) => [...prev, slimItem]);
     if (rawItem.category) setExtraCategories((prev) => [...prev, rawItem.category]);
-    handlePickItem(key, slimItem);
+    if (key) handlePickItem(key, slimItem);
   }, [handlePickItem]);
 
   const handleUseOnce = useCallback((key, name) => {
-    setDraft((prev) => ({
-      ...prev,
-      rows: prev.rows.map((r) => (r.key === key ? markRowOnce(r, name) : r)),
-    }));
-    setPickerState((prev) => (prev.key === key ? { key: null, autoFocus: false } : prev));
-    setSaveError("");
-    setErrorRowIdx(null);
+    changeRow(key, (row) => markRowOnce(row, name));
+    closePicker(key);
     announce(`Marked line for this bill only: ${String(name ?? "").trim() || "item"}.`);
-    focusLineBox();
-  }, [announce, focusLineBox]);
+    focusAfter(key);
+  }, [changeRow, closePicker, announce, focusAfter]);
 
   const handleRemove = useCallback((key) => {
-    setDraft((prev) => ({ ...prev, rows: removeRow(prev.rows, key) }));
-    setPickerState((prev) => (prev.key === key ? { key: null, autoFocus: false } : prev));
-    setSaveError("");
-    setErrorRowIdx(null);
+    const beside = keyBeside(draftRef.current.rows, key);
+    change((prev) => ({ ...prev, rows: removeRow(prev.rows, key) }));
+    closePicker(key);
     announce("Removed line.");
-  }, [announce]);
+    passFocus(() => rowRefs.current.get(beside)?.removeButton ?? lineInputRef.current);
+  }, [change, closePicker, announce, passFocus]);
 
   function submitLine() {
-    const answer = answerFromText(answerable, lineText);
-    if (answer) handlePickItem(answerable.key, answer);
-    else addLine(lineText);
+    byVoiceRef.current = false;
+    hideMicNotice();
+    const answer = answerFromText(ask, lineText);
+    if (!answer) addLine(lineText);
+    else if (ask.row) handlePickItem(ask.row.key, answer);
+    else selectCustomer(answer);
     setLineText("");
     lineInputRef.current?.focus();
   }
 
-  function handleLineKeyDown(e) {
-    if (e.nativeEvent.isComposing || e.key !== "Enter") return;
-    e.preventDefault();
-    submitLine();
+  const setCharges = (edit) => change((prev) => ({ ...prev, charges: edit(prev.charges ?? []) }));
+
+  function handleAddCharge() {
+    const key = makeRowKey();
+    setCharges((list) => [...list, { key, name: "", amount: "" }]);
+    requestAnimationFrame(() => {
+      finalRef.current?.querySelector(`[data-charge="${key}"] input`)?.focus({ preventScroll: true });
+      finalRef.current?.scrollIntoView({ block: "end" });
+    });
+  }
+
+  function handleRemoveCharge(key) {
+    const beside = keyBeside(charges, key);
+    setCharges((list) => list.filter((charge) => charge.key !== key));
+    passFocus(() => finalRef.current?.querySelector(beside ? `[data-charge="${beside}"] button` : "[data-add-charge]") ?? lineInputRef.current);
+  }
+
+  function dismissHeard(key) {
+    change((prev) => ({ ...prev, heard: prev.heard.filter((entry) => entry.key !== key) }));
+    passFocus(() => lineInputRef.current);
+  }
+
+  function dismissCustomerQuestion() {
+    change((prev) => ({ ...prev, heard_customer: null }));
+    passFocus(() => lineInputRef.current);
+  }
+
+  function askReset(asking) {
+    setConfirmReset(asking);
+    passFocus(() => resetRef.current);
+  }
+
+  // Leaves nothing of the bill before: not its open forms, and not recordings still on their way.
+  function startBill(fresh) {
+    voice.reset();
+    closeToasts();
+    hideMicNotice({ atOnce: true });
+    change(() => fresh);
+    setStage("add");
+    setRestoredBanner(false);
+    setConflict(null);
+    setConfirmReset(false);
+    customerRef.current?.close();
+    setPickerState({ key: null, autoFocus: false });
+    setGuideKey(null);
+    setSavedElsewhere(null);
   }
 
   function handleStartOver() {
     clearStoredDraft();
-    setDraft(createDraft({ defaultDate, customerId: null, saveKey: makeUuid(), makeKey: makeRowKey }));
-    setRestoredBanner(false);
-    setConflict(null);
-    setConfirmReset(false);
-    setEditingCustomer(false);
-    setShowAddCustomer(false);
-    setCustomerQuery("");
+    startBill(createDraft({ defaultDate, customerId: null, saveKey: makeUuid(), makeKey: makeRowKey }));
     setLineText("");
-    setPickerState({ key: null, autoFocus: false });
-    setGuideKey(null);
-    setSaveError("");
-    setErrorRowIdx(null);
     announce("Started a new empty bill.");
-    requestAnimationFrame(() => customerInputRef.current?.focus());
+    if (mayOpenKeyboard()) requestAnimationFrame(() => document.getElementById(customerInputId)?.focus());
   }
 
   function handleAcceptConflict() {
-    const fresh = conflict === "from"
+    startBill(conflict === "from"
       ? createDraft({ defaultDate, saveKey: makeUuid(), fromBill, makeKey: makeRowKey })
-      : createDraft({ defaultDate, customerId: initialCustomerId, saveKey: makeUuid(), makeKey: makeRowKey });
-    setDraft(fresh);
-    setConflict(null);
-    setRestoredBanner(false);
-    setConfirmReset(false);
-    setEditingCustomer(false);
-    setShowAddCustomer(false);
-    setCustomerQuery("");
-    setPickerState({ key: null, autoFocus: false });
-    setGuideKey(null);
-    setSaveError("");
-    setErrorRowIdx(null);
+      : createDraft({ defaultDate, customerId: initialCustomerId, saveKey: makeUuid(), makeKey: makeRowKey }));
     if (conflict === "customer") focusLineBox();
   }
 
   function focusRowProblem(idx, message) {
     setErrorRowIdx(idx);
-    const row = draft.rows[idx];
-    if (!row) return;
-    const handle = rowRefs.current.get(row.key);
+    const handle = rowRefs.current.get(draft.rows[idx]?.key);
     if (!handle) return;
     handle.el?.scrollIntoView({ block: "center" });
-    if (message.includes("pick an item")) {
-      const target = handle.el?.querySelector("[data-choice], input[type=\"search\"]");
-      target?.focus();
-    } else if (message.includes("quantity")) handle.qtyInput?.focus();
+    if (message.includes("quantity")) handle.qtyInput?.focus();
     else if (message.includes("rate")) handle.rateInput?.focus();
   }
 
   function goToNextQuestion() {
-    const next = nextQuestion(draft.rows, guideKey === null ? null : questionKey);
-    if (!next) return;
-    setGuideKey(next.key);
-    const el = rowRefs.current.get(next.key)?.el;
-    el?.scrollIntoView({ block: "nearest" });
-    // The line box takes the number; a line without choices has its own search.
-    (next.choices.length && pickerState.key !== next.key ? lineInputRef.current : el?.querySelector('input[type="search"]'))?.focus({ preventScroll: true });
+    const open = nextQuestion(draft.rows, guideKey === null ? null : questionKey);
+    if (open) goTo({ kind: "question", key: open.key }, { focus: true });
   }
 
   async function handleSave(newSaveKey) {
-    if (savingRef.current) return;
+    if (savingRef.current || stage !== "final" || !voice.settled) return;
     setSaveError("");
     setErrorRowIdx(null);
     setSavedElsewhere(null);
 
-    if (lineText.trim()) {
-      setSaveError("One line is typed but not added. Add it or clear it, then save.");
-      lineInputRef.current?.focus();
-      return;
-    }
-
-    // Any key makes it start from the top when Save has not pointed to a line yet.
-    const unresolved = activeQuestion(draft.rows, { guideKey: guideKey ?? "" });
-    if (unresolved) {
-      const unresolvedIdx = draft.rows.indexOf(unresolved);
-      setGuideKey(unresolved.key);
-      const msg = `Line ${unresolvedIdx + 1}: pick an item or use it on this bill only.`;
-      setSaveError(msg);
-      focusRowProblem(unresolvedIdx, msg);
+    if (next) {
+      goTo(next, { focus: true });
       return;
     }
 
     const saveKey = newSaveKey || draft.save_key || makeUuid();
-    if (saveKey !== draft.save_key) {
-      setDraft((prev) => ({ ...prev, save_key: saveKey }));
-    }
+    if (saveKey !== draft.save_key) change((prev) => ({ ...prev, save_key: saveKey }));
 
     const payload = buildBillPayload({ ...draft, save_key: saveKey });
     const checked = validateBill(payload);
     if (checked.error) {
       setSaveError(checked.error);
       const rowIdx = findErrorRowIndex(checked.error);
-      if (rowIdx !== null) {
-        focusRowProblem(rowIdx, checked.error);
-      } else if (checked.error.includes("customer")) {
-        setEditingCustomer(true);
-        requestAnimationFrame(() => customerInputRef.current?.focus());
-      } else if (checked.error.includes("date")) {
-        billDateRef.current?.focus();
-      } else if (checked.error.includes("number")) {
-        billNoRef.current?.focus();
-      } else if (checked.error.includes("at least one item")) {
-        lineInputRef.current?.focus();
-      }
+      if (rowIdx !== null) focusRowProblem(rowIdx, checked.error);
+      else if (checked.error.includes("date")) billDateRef.current?.focus();
+      else if (checked.error.includes("number")) billNoRef.current?.focus();
       return;
     }
 
+    // An undo from here on would change the screen but not the saved bill.
+    closeToasts();
     savingRef.current = true;
     setSaving(true);
     try {
@@ -636,7 +683,8 @@ export default function BillForm({
       }
       if (result?.id) {
         savedRef.current = true;
-        clearStoredDraft();
+        // Another tab may have added to it since.
+        if (readStoredDraft() === storedRef.current) clearStoredDraft();
         // Replace, so Back does not reopen the filled-in form and invite a second save.
         router.replace(result.already_saved ? `/invoices/${result.id}?already=1` : `/invoices/${result.id}`);
         router.refresh(); // so Back does not show pages from before this bill
@@ -652,19 +700,18 @@ export default function BillForm({
     }
   }
 
-  const activeDescendant = customerListOpen && totalCustomerOptions > 0
-    ? `${customerListId}-opt-${activeCustomerIdx}`
-    : undefined;
+  const watchField = () => requestAnimationFrame(() => setInField(isInField()));
+
   const conflictCustomer = initialCustomerId != null ? customersById.get(initialCustomerId) : null;
   const canStartOver = ready && !isDraftEmpty(draft);
-  const unfinished = summary.unresolvedCount > 0 || summary.incompleteCount > 0;
 
   const banner = "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand/40 bg-brand/6 px-5 py-3.5";
-  const alertBox = "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/50 bg-destructive/8 px-3 py-2 font-medium text-destructive";
-  const option = "flex min-h-9 cursor-pointer flex-wrap items-baseline justify-between gap-x-3 rounded-md px-3 py-2 max-md:min-h-10";
 
   return (
-    <div className="@container/bill flex flex-col gap-4">
+    // A finger needs 44px. The bill has many small controls, so they all grow here. While it is being saved
+    // nothing can change, or the change would be on neither the saved bill nor the next one.
+    <div className="@container/bill flex flex-1 flex-col gap-4 max-md:[&_[data-slot=button]]:min-h-11 max-md:[&_[data-slot=input]]:min-h-11 pointer-coarse:[&_[data-slot=button]]:min-h-11 pointer-coarse:[&_[data-slot=input]]:min-h-11" onFocus={watchField} onBlur={watchField} inert={saving}>
+      <Toaster className="-mb-4" />
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
@@ -693,16 +740,16 @@ export default function BillForm({
           </span>
           <div className="flex flex-wrap items-center gap-2">
             {draft.invoice_date !== defaultDate && (
-              <Button variant="outline" onClick={() => setDraft((prev) => ({ ...prev, invoice_date: defaultDate }))}>Use today’s date</Button>
+              <Button variant="outline" onClick={() => change((prev) => ({ ...prev, invoice_date: defaultDate }))}>Use today’s date</Button>
             )}
             {confirmReset ? (
               <>
-                <span>Clear everything typed?</span>
-                <Button variant="destructive" onClick={handleStartOver}>Yes, start over</Button>
-                <Button variant="outline" onClick={() => setConfirmReset(false)}>Keep editing</Button>
+                <span>Clear this bill?</span>
+                <Button variant="destructive" onClick={handleStartOver}>Clear bill</Button>
+                <Button ref={resetRef} variant="outline" onClick={() => askReset(false)}>Keep</Button>
               </>
             ) : (
-              <Button variant="outline" onClick={() => setConfirmReset(true)}>Start over</Button>
+              <Button ref={resetRef} variant="outline" onClick={() => askReset(true)}>Start over</Button>
             )}
           </div>
         </div>
@@ -717,135 +764,19 @@ export default function BillForm({
       {/* The customer list hangs out of this card, so it must not clip. */}
       <Card className="overflow-visible" role="region" aria-label="Bill details">
         <div className="grid items-start gap-4 px-5 py-1 @2xl/bill:grid-cols-[minmax(0,1.8fr)_minmax(9rem,1fr)_minmax(9rem,1fr)]">
-          <Field>
-            <FieldLabel htmlFor={customerInputId}>Customer</FieldLabel>
-            {showCustomerInput ? (
-              <div className="relative">
-                <Input
-                  ref={customerInputRef}
-                  id={customerInputId}
-                  type="text"
-                  role="combobox"
-                  aria-expanded={customerListOpen}
-                  aria-controls={customerListId}
-                  aria-autocomplete="list"
-                  aria-activedescendant={activeDescendant}
-                  placeholder="Search name or phone"
-                  autoComplete="off"
-                  value={customerQuery}
-                  onFocus={() => setCustomerListOpen(true)}
-                  onBlur={() => setCustomerListOpen(false)}
-                  onChange={(e) => {
-                    setCustomerQuery(e.target.value);
-                    setCustomerListOpen(true);
-                  }}
-                  onKeyDown={handleCustomerKeyDown}
-                />
-                {customerListOpen && (
-                  <ul ref={customerListRef} id={customerListId} role="listbox" aria-label="Customers" className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-input bg-popover p-1 shadow-xs">
-                    {customerMatches.map((c, idx) => (
-                      <li
-                        key={c.id}
-                        id={`${customerListId}-opt-${idx}`}
-                        role="option"
-                        aria-selected={activeCustomerIdx === idx}
-                        className={cn(option, activeCustomerIdx === idx && "bg-accent outline-2 -outline-offset-2 outline-ring")}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => selectCustomer(c)}
-                      >
-                        <span>{c.name}</span>
-                        {c.phone && <span className="text-muted-foreground tabular-nums">{c.phone}</span>}
-                      </li>
-                    ))}
-                    {offerAddCustomer && (
-                      <li
-                        id={`${customerListId}-opt-${customerMatches.length}`}
-                        role="option"
-                        aria-selected={activeCustomerIdx === customerMatches.length}
-                        className={cn(option, "font-medium text-brand", activeCustomerIdx === customerMatches.length && "bg-accent outline-2 -outline-offset-2 outline-ring")}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={openAddCustomer}
-                      >
-                        Add &ldquo;{trimmedCustomerQuery}&rdquo; as a new customer
-                      </li>
-                    )}
-                    {!customerMatches.length && !offerAddCustomer && (
-                      <li className="px-3 py-2 text-muted-foreground" role="presentation">No customers found.</li>
-                    )}
-                  </ul>
-                )}
-              </div>
-            ) : (
-              <div className="flex min-h-9 items-center justify-between gap-3 rounded-lg border bg-muted pl-3 max-md:min-h-10">
-                <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 py-1">
-                  <span className="font-semibold wrap-anywhere">{selectedCustomer.name}</span>
-                  {selectedCustomer.phone && <span className="text-muted-foreground tabular-nums">{selectedCustomer.phone}</span>}
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-brand"
-                  onClick={() => {
-                    setEditingCustomer(true);
-                    setCustomerListOpen(true);
-                    requestAnimationFrame(() => customerInputRef.current?.focus());
-                  }}
-                >
-                  Change
-                </Button>
-              </div>
-            )}
-
-            {showAddCustomer && (
-              <form onSubmit={handleAddCustomerSubmit} className="mt-1 flex flex-col gap-3 rounded-lg border p-3">
-                <p className="font-medium">New customer</p>
-                <div className="grid gap-3 @xl/bill:grid-cols-2">
-                  <Field>
-                    <FieldLabel htmlFor={`${baseId}-new-name`}>Customer name</FieldLabel>
-                    <Input
-                      id={`${baseId}-new-name`}
-                      value={newCustomerName}
-                      onChange={(e) => setNewCustomerName(e.target.value)}
-                      required
-                      maxLength={200}
-                      disabled={addingCustomer}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor={`${baseId}-new-phone`}>Phone (optional)</FieldLabel>
-                    <Input
-                      ref={newCustomerPhoneRef}
-                      id={`${baseId}-new-phone`}
-                      type="tel"
-                      inputMode="tel"
-                      maxLength={40}
-                      value={newCustomerPhone}
-                      onChange={(e) => setNewCustomerPhone(e.target.value)}
-                      disabled={addingCustomer}
-                    />
-                  </Field>
-                </div>
-                {addCustomerError && <div className="text-destructive" role="alert">{addCustomerError}</div>}
-                <div className="flex flex-wrap gap-2">
-                  <Button type="submit" size="sm" disabled={addingCustomer}>
-                    {addingCustomer ? "Adding…" : "Add customer"}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setShowAddCustomer(false);
-                      setAddCustomerError("");
-                      requestAnimationFrame(() => customerInputRef.current?.focus());
-                    }}
-                    disabled={addingCustomer}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            )}
-          </Field>
+          <CustomerField
+            ref={customerRef}
+            id={customerInputId}
+            customer={selectedCustomer}
+            customers={allCustomers}
+            whileAdding={whileAdding}
+            onSelect={selectCustomer}
+            onEdit={() => {
+              draftRef.current = markCustomer(draftRef.current);
+            }}
+            onAdded={(added) => setExtraCustomers((prev) => [...prev, added])}
+            onTyped={handleSearching}
+          />
 
           <Field>
             <FieldLabel htmlFor={`${baseId}-date`}>Bill date</FieldLabel>
@@ -854,10 +785,7 @@ export default function BillForm({
               id={`${baseId}-date`}
               type="date"
               value={draft.invoice_date}
-              onChange={(e) => {
-                setDraft((prev) => ({ ...prev, invoice_date: e.target.value }));
-                setSaveError("");
-              }}
+              onChange={(e) => change((prev) => ({ ...prev, invoice_date: e.target.value }))}
               onKeyDown={preventEnterSave}
             />
           </Field>
@@ -871,17 +799,25 @@ export default function BillForm({
               maxLength={40}
               placeholder="Optional"
               value={draft.invoice_no}
-              onChange={(e) => {
-                setDraft((prev) => ({ ...prev, invoice_no: e.target.value }));
-                setSaveError("");
-              }}
+              onChange={(e) => change((prev) => ({ ...prev, invoice_no: e.target.value }))}
               onKeyDown={preventEnterSave}
             />
           </Field>
         </div>
       </Card>
 
-      <Card className="gap-0 overflow-visible py-0" role="region" aria-label="Bill lines">
+      <Card
+        ref={linesRef}
+        className="gap-0 overflow-visible py-0"
+        role="region"
+        aria-label="Bill lines"
+        onKeyDown={(e) => {
+          // Enter in a quantity or rate moves on to what is left.
+          if (stage !== "settle" || e.key !== "Enter" || !e.target.matches("[id^=qty-], [id^=unit-], [id^=rate-]")) return;
+          goOnRef.current = true;
+          e.target.blur();
+        }}
+      >
         <div className={cn(rowGrid, "grid rounded-t-lg border-b bg-muted px-5 py-2.5 text-xs font-medium text-muted-foreground @max-2xl/bill:hidden")} aria-hidden="true">
           <span>No.</span>
           <span>Item</span>
@@ -893,9 +829,14 @@ export default function BillForm({
         </div>
 
         {draft.rows.length === 0 ? (
-          <p className="px-5 py-14 text-center text-muted-foreground">
-            {ready ? "No lines yet. Type a line below and press Enter." : "Loading bill…"}
-          </p>
+          <div className="mx-auto max-w-md px-5 py-10 text-center text-muted-foreground">
+            {ready ? (
+              <>
+                <p className="font-medium text-foreground">No lines yet</p>
+                <p className="mt-1">Tap Speak and say “party” with the customer’s name, then each item. To speak just one item, hold the button. You can also type a line below.</p>
+              </>
+            ) : "Loading bill…"}
+          </div>
         ) : (
           <ol>
             {draft.rows.map((row, idx) => (
@@ -904,7 +845,7 @@ export default function BillForm({
                 row={row}
                 rowIndex={idx}
                 isActive={questionKey === row.key}
-                isShortcutTarget={answerable?.key === row.key}
+                isShortcutTarget={ask?.row?.key === row.key}
                 hasSaveError={errorRowIdx === idx}
                 saveErrorText={errorRowIdx === idx ? saveError : ""}
                 pickerOpen={pickerState.key === row.key}
@@ -913,11 +854,13 @@ export default function BillForm({
                 categories={categories}
                 index={index}
                 onTogglePicker={handleTogglePicker}
+                onPickerTyped={handleSearching}
                 onQtyChange={handleQtyChange}
                 onUnitChange={handleUnitChange}
                 onRateChange={handleRateChange}
                 onPickItem={handlePickItem}
                 onUseOnce={handleUseOnce}
+                whileAdding={whileAdding}
                 onCreateItem={handleCreateItem}
                 onRemove={handleRemove}
                 registerRowEl={registerRowEl}
@@ -927,85 +870,105 @@ export default function BillForm({
         )}
       </Card>
 
-      <div ref={dockRef} className="sticky bottom-0 z-10 flex flex-col gap-3.5 rounded-t-lg border border-input bg-card px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-xs max-md:gap-2.5 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))]" role="region" aria-label="Add line and save bill">
-        <div className="flex items-end gap-2">
-          <Field>
-            <div className="flex items-baseline justify-between gap-3">
-              <FieldLabel htmlFor={lineInputId}>Add a line</FieldLabel>
-              {answerable && (
-                <span id={`${lineInputId}-answer`} className="text-xs font-medium text-brand">
-                  Answer line {answerableIdx + 1} with 1{answerable.choices.length > 1 && `–${answerable.choices.length}`}
-                </span>
-              )}
-            </div>
-            <Input
-              ref={lineInputRef}
-              id={lineInputId}
-              type="text"
-              maxLength={500}
-              placeholder="sau rubber doms paanch wala"
-              aria-describedby={answerable ? `${lineInputId}-answer` : undefined}
-              autoComplete="off"
-              value={lineText}
-              onChange={(e) => setLineText(e.target.value)}
-              onKeyDown={handleLineKeyDown}
-              onPaste={(e) => {
-                const lines = e.clipboardData.getData("text").split(/\r?\n/).filter((line) => line.trim());
-                if (lines.length < 2) return;
-                e.preventDefault();
-                lines.forEach(addLine);
+      {canStartOver && !restoredBanner && stage !== "final" && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {confirmReset ? (
+            <>
+              <span>Clear this bill?</span>
+              <Button ref={resetRef} variant="outline" onClick={() => askReset(false)}>Keep</Button>
+              <Button variant="destructive" onClick={handleStartOver}>Clear bill</Button>
+            </>
+          ) : (
+            <Button ref={resetRef} variant="ghost" className="text-muted-foreground" onClick={() => askReset(true)}>Start over</Button>
+          )}
+        </div>
+      )}
+
+      {(stage === "final" || charges.length > 0) && (
+        <FinalBill
+          ref={finalRef}
+          final={stage === "final"}
+          left={left}
+          customer={selectedCustomer}
+          summary={summary}
+          charges={charges}
+          onAddCharge={handleAddCharge}
+          onEditCharge={(key, edit) => setCharges((list) => list.map((charge) => (charge.key === key ? { ...charge, ...edit } : charge)))}
+          onRemoveCharge={handleRemoveCharge}
+        />
+      )}
+
+      <div
+        ref={dockRef}
+        role="region"
+        aria-label={stage === "final" ? "Save bill" : "Add lines"}
+        // With text about twice the size it would fill the screen, so there it comes after the bill instead.
+        className="sticky bottom-0 z-10 mt-auto flex flex-col gap-3 rounded-t-lg border border-input bg-card px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-xs max-md:gap-2 max-md:px-4 @max-[12rem]/bill:static"
+      >
+        <BillNotices
+          // On the final bill the field itself says what is missing while someone is in it. A search doesn't.
+          left={stage === "add" || (stage === "final" && inField && next?.kind !== "search") ? null : left}
+          micNotice={micNotice}
+          micFailed={micFailed}
+          clips={voice.clips}
+          heard={draft.heard ?? []}
+          customerQuestion={customerQuestion}
+          saveError={stage === "final" && errorRowIdx === null ? saveError : ""}
+          savedElsewhere={stage === "final" ? savedElsewhere : null}
+          saving={saving}
+          onShowLeft={() => goTo(next, { focus: true })}
+          onRetryClip={voice.retry}
+          onDiscardClip={voice.discard}
+          onAddHeard={(key, text) => {
+            dismissHeard(key);
+            addLine(text);
+          }}
+          onDismissHeard={dismissHeard}
+          onPickCustomer={selectCustomer}
+          onSearchCustomer={() => customerRef.current?.search()}
+          onNewCustomer={() => customerRef.current?.add(draft.heard_customer.name, { focus: true })}
+          onDismissCustomer={() => {
+            dismissCustomerQuestion();
+            if (!customerQuestion.choices.length) customerRef.current?.close(); // its form
+          }}
+          onRetrySave={() => handleSave()}
+          onSaveSeparately={() => handleSave(makeUuid())}
+        />
+        {/* The mic stays the same button when the final bill opens or closes: a finger can be holding it. */}
+        <div className={cn("flex flex-wrap gap-3", stage === "final" ? "items-center" : "items-stretch")}>
+          <MicButton {...voice} disabled={saving || !ready} quiet={stage === "final"} />
+          {stage === "final" ? (
+            <FinalActions
+              disabled={saving || !ready}
+              saving={saving}
+              onAddMore={() => {
+                setStage("add");
+                focusLineBox();
               }}
+              onSave={() => handleSave()}
             />
-          </Field>
-          <Button variant="outline" onClick={submitLine}>Add</Button>
+          ) : (
+            <LineEntry
+              inputRef={lineInputRef}
+              inputId={lineInputId}
+              text={lineText}
+              onText={setLineText}
+              onSubmit={submitLine}
+              onPasteLines={(lines) => lines.forEach(addLine)}
+              answerHint={answerHint}
+              customer={selectedCustomer}
+              onCustomer={() => customerRef.current?.search()}
+            />
+          )}
         </div>
-
-        {savedElsewhere && (
-          <div className={alertBox} role="alert">
-            <span>This bill was already saved as Bill {savedElsewhere}, and what is on screen is different. It has not been saved.</span>
-            <a className={buttonVariants({ variant: "outline", className: "text-foreground" })} href={`/invoices/${savedElsewhere}`} target="_blank" rel="noreferrer">Open Bill {savedElsewhere}</a>
-            <Button onClick={() => handleSave(makeUuid())}>Save this as a separate bill</Button>
-          </div>
+        {stage !== "final" && (
+          <RunningTotal
+            voice={voice}
+            summary={summary}
+            onNextQuestion={goToNextQuestion}
+            onDone={stage === "add" && voice.status === "off" && draft.rows.length > 0 ? handleDone : null}
+          />
         )}
-
-        {saveError && errorRowIdx === null && (
-          <div className={alertBox} role="alert">
-            <span>{saveError}</span>
-            <Button variant="outline" className="text-foreground" onClick={() => handleSave()} disabled={saving}>Retry</Button>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-            <span className="text-muted-foreground max-md:text-xs">{unfinished ? "Subtotal" : "Total"}</span>
-            <span className="text-2xl leading-tight font-medium tracking-tight whitespace-nowrap tabular-nums"><Money value={summary.total} /></span>
-            <span className="text-muted-foreground max-md:text-xs">
-              {summary.lineCount} {summary.lineCount === 1 ? "line" : "lines"}
-              {summary.unresolvedCount > 0 && (
-                <> · <button type="button" onClick={goToNextQuestion} className="cursor-pointer font-medium text-brand underline underline-offset-4 max-md:-my-3 max-md:py-3">
-                  {summary.unresolvedCount} need {summary.unresolvedCount === 1 ? "an answer" : "answers"}
-                </button></>
-              )}
-              {summary.incompleteCount > 0 && <> · <span className="font-medium text-destructive">{summary.incompleteCount} missing qty/rate</span></>}
-            </span>
-          </div>
-
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            {canStartOver && !restoredBanner && (
-              confirmReset ? (
-                <>
-                  <Button variant="outline" onClick={() => setConfirmReset(false)}>Keep</Button>
-                  <Button variant="destructive" onClick={handleStartOver}>Clear bill</Button>
-                </>
-              ) : (
-                <Button variant="ghost" onClick={() => setConfirmReset(true)}>Start over</Button>
-              )
-            )}
-            <Button className="min-w-28" onClick={() => handleSave()} disabled={saving || !ready}>
-              {saving ? "Saving…" : "Save bill"}
-            </Button>
-          </div>
-        </div>
       </div>
     </div>
   );

@@ -15,6 +15,8 @@ export default function CategoryDonut({ parts, total, when, className }) {
     category: `var(--chart-${i + 1})`,
     other: "var(--chart-other)",
     "one-off": `url(#${hatch})`,
+    charges: "var(--chart-one-off)",
+    "round-off": "transparent",
     rounding: "transparent",
   })[part.kind];
   const shown = parts.find((part) => part.name === active);

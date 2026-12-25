@@ -1,7 +1,7 @@
 // Finding the items a spoken or typed description could mean.
 // tests/fixtures/catalog.json is the full 3,950-item shop catalog (ids, names, units, list prices; no cost or stock).
 import { describe, expect, test } from "bun:test";
-import { aliasKey, aliasLearnable, buildIndex, findCandidates, lookalikes } from "../lib/catalog.js";
+import { aliasKey, aliasLearnable, buildIndex, findCandidates, isOneItem, isWholeName, kindSet, lookalikes, saysOnly, startsWithCode, tokens } from "../lib/catalog.js";
 import rows from "./fixtures/catalog.json";
 
 const items = rows.map(([id, sku, name, category, unit, sell_price]) => ({ id, sku, name, category, unit, sell_price }));
@@ -54,6 +54,16 @@ describe("candidate retrieval", () => {
     expect(findCandidates(learned, "पोसम डोम ब्लन").candidates[0].item.id).toBe(1750);
   });
 
+  test("a word that every object has is only a word", () => {
+    for (const word of ["constructor", "toString", "hasOwnProperty", "__proto__", "valueOf"]) {
+      expect(aliasKey(word)).not.toMatch(/nativ|objekt/);
+      expect(() => findCandidates(index, `${word} pencil`)).not.toThrow();
+    }
+    expect(aliasKey("constructor")).toBe("konstruktor");
+    expect(tokens("constructor pencil").map((t) => t.word)).toEqual(["constructor", "pencil"]);
+    expect(kindSet(tokens("constructor"))).toEqual(new Set(["konstruktor"]));
+  });
+
   test("alias keys preserve explicit pack and size distinctions", () => {
     expect(aliasKey("Elkos Signy pcs")).not.toBe(aliasKey("Elkos Signy pkt"));
     expect(aliasKey("Rim 16x26")).not.toBe(aliasKey("Rim 17x27"));
@@ -70,7 +80,18 @@ describe("candidate retrieval", () => {
 
 test("looking words up by their letter pairs finds the same items as comparing with every word", () => {
   const everyWord = { get: () => [...index.vocab.values()] };
-  const full = { ...index, near: new Map(), byPair: everyWord };
+  const full = { ...index, near: new Map(), having: new Map(), byPair: everyWord };
   const misheard = items.filter((_, i) => i % 25 === 0).flatMap(({ name }) => [name, name.toLowerCase().replace(/[aeiou]/, ""), name.split(" ").reverse().join(" ")]);
-  for (const text of [...misheard, "नटराज पेंसिल", "dom pensil", "x", "621"]) expect([text, findCandidates(index, text)]).toEqual([text, findCandidates(full, text)]);
-});
+  for (const text of [...misheard, "नटराज पेंसिल", "dom pensil", "x", "621"]) {
+    expect([text, findCandidates(index, text)]).toEqual([text, findCandidates(full, text)]);
+    expect([text, isOneItem(index, { name: text })]).toEqual([text, isOneItem(full, { name: text })]);
+  }
+  for (const name of ["72 duster", "8628 sketch book", "four flap", "doms pencil", "x", ""]) {
+    const [code, word] = tokens(name);
+    const fullScan = Boolean(word) && index.entries.some(({ toks }) => toks[0]?.loose === code.loose && toks[1] && saysOnly([word], [toks[1]]));
+    expect([name, startsWithCode(index, name)]).toEqual([name, fullScan]);
+  }
+  for (const name of ["NATRAJ PENCIL 621", "Ballpen 5", "Register 5", "DOMS FUSION PENCIL", "not an item"]) {
+    expect(isWholeName(index, name)).toBe(index.entries.some(({ item }) => aliasKey(item.name) === aliasKey(name)));
+  }
+}, 60000);

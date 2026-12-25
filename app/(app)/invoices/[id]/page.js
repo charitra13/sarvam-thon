@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { billTotals } from "../../../../lib/bill.js";
 import { getBill } from "../../../../lib/data.js";
 import BillActions from "../../../../components/BillActions.js";
 import { Money, Status } from "../../../../components/Figures.js";
@@ -31,6 +32,12 @@ export default async function BillPage({ params, searchParams }) {
   const alreadySaved = firstParam(query?.already) === "1";
   const label = billLabel(invoice);
   const title = invoice.invoice_no ? `Bill ${label}` : label;
+  // Bills without either look as they always have.
+  const parts = [
+    ...invoice.charges.map(({ name, amount }) => [name, amount]),
+    ...(invoice.round_off ? [["Round off", invoice.round_off]] : []),
+  ];
+  if (parts.length) parts.unshift(["Items", billTotals(invoice.lines).subtotal]);
   const cancelledDate = invoice.cancelled_at ? formatTimestampDate(invoice.cancelled_at) : "";
 
   return (
@@ -114,6 +121,17 @@ export default async function BillPage({ params, searchParams }) {
             ))}
           </TableBody>
         </Table>
+
+        {parts.length > 0 && (
+          <dl className="flex flex-col gap-1.5 border-t px-5 py-3 break-inside-avoid break-after-avoid md:px-8 print:px-0">
+            {parts.map(([name, amount], index) => (
+              <div key={index} className="flex items-baseline justify-between gap-6">
+                <dt className="min-w-0 wrap-anywhere">{name}</dt>
+                <dd className="tabular-nums"><Money value={amount} align /></dd>
+              </div>
+            ))}
+          </dl>
+        )}
 
         <dl className="flex items-baseline justify-between gap-6 border-t-2 border-foreground px-5 py-4 text-lg font-semibold break-inside-avoid md:px-8 print:px-0">
           <dt>Total</dt>

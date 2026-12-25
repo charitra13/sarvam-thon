@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import postgres from "postgres";
+import { buildIndex } from "../lib/catalog.js";
+import { draftLine } from "../lib/match.js";
 
 const testUrl = process.env.TEST_DATABASE_URL;
 
@@ -150,7 +152,8 @@ if (!testUrl) {
         id: first.id,
         invoice_no: "B-200",
         invoice_date: "2026-03-10",
-        total: 1030.99,
+        round_off: 0.01,
+        total: 1031,
         cancelled_at: null,
         customer_id: oldCustomer.id,
         customer: "Legacy Depot",
@@ -178,6 +181,40 @@ if (!testUrl) {
         { ...bill, lines: [{ ...line, qty: 500 }] }, { ...bill, lines: [{ ...line, unit_price: 11 }] }, { ...bill, lines: [line, line] },
       ]) expect(await data.createBill(other)).toEqual({ id, already_saved: true, changed: true });
       expect((await data.getBill(id)).total).toBe(10);
+    });
+
+    test("keeps extra charges and the round-off apart from the items, and a repeated save compares the charges", async () => {
+      const bill = {
+        save_key: "88888888-8888-4888-8888-888888888881", customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10",
+        lines: [{ item_id: null, name: "Copy", qty: 1, unit: "pc", unit_price: 6902.5, heard: null }],
+        charges: [{ name: "Packing", amount: 80 }],
+      };
+      const { id } = await data.createBill(bill);
+      expect(await data.getBill(id)).toMatchObject({ charges: [{ name: "Packing", amount: 80 }], round_off: -0.5, total: 6982, lines: [{ line_total: 6902.5 }] });
+      // A real list in the database, not a piece of text that looks like one.
+      expect((await admin`select jsonb_typeof(charges) as type from invoices where id = ${id}`)[0].type).toBe("array");
+
+      expect(await data.createBill({ ...bill, charges: [{ amount: "80.00", name: " Packing " }] })).toEqual({ id, already_saved: true, changed: false });
+      for (const charges of [[], [{ name: "Packing", amount: 81 }], [{ name: "Auto", amount: 80 }], [...bill.charges, { name: "Auto", amount: 30 }]]) {
+        expect(await data.createBill({ ...bill, charges })).toEqual({ id, already_saved: true, changed: true });
+      }
+    });
+
+    test("a repeated save says so when the stored total is not what the same lines come to now", async () => {
+      const bill = {
+        save_key: "88888888-8888-4888-8888-888888888882", customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10",
+        lines: [{ item_id: null, name: "Pen", qty: 1, unit: "pc", unit_price: 10.5, heard: null }],
+      };
+      const { id } = await data.createBill(bill);
+      expect(await data.createBill(bill)).toEqual({ id, already_saved: true, changed: false });
+      // As the version before round-off stored it.
+      await admin`update invoices set round_off = 0, total = 10.50 where id = ${id}`;
+      expect(await data.createBill(bill)).toEqual({ id, already_saved: true, changed: true });
+      expect((await data.getBill(id)).total).toBe(10.5);
+    });
+
+    test("a bill saved before charges existed keeps its own total and shows neither", async () => {
+      expect(await data.getBill(oldInvoice.id)).toMatchObject({ charges: [], round_off: 0, total: 50 });
     });
 
     test("a retry does not leave a gap in the bill numbers", async () => {
@@ -283,6 +320,9 @@ if (!testUrl) {
           { item_id: null, name: "Gel Pen 500", qty: 1, unit: "pc", unit_price: 1250, heard: "rabarXoneYtwo" },
         ],
       });
+
+      // Bills from before 2.1.0 can have paise in the total.
+      await admin`update invoices set total = 1250.50 where id = ${b1}`;
 
       expect((await data.searchBills({ q: String(b1) })).bills.map((b) => b.id)).toContain(b1);
       expect((await data.searchBills({ q: "SH-500" })).bills.map((b) => b.id)).toEqual([b2]);
@@ -429,20 +469,71 @@ if (!testUrl) {
       expect((await data.updateItem({ id: twin.id, name: "TWIN PEN", unit: "pc", sell_price: 6 })).item.sell_price).toBe(6);
     });
 
-    test("listAliases returns [] when table is absent and rows when it exists", async () => {
+    test("an item picked once is filled in without a question on the next bill, and a different pick asks again", async () => {
+      const recit = (await data.addItem({ name: "Doms Recit 5 Eraser", category: "Erasers", unit: "pc", sell_price: 6 })).item;
+      const cubo = (await data.addItem({ name: "Doms Cubo Eraser", category: "Erasers", unit: "pc", sell_price: 4 })).item;
+      const next = async (phrase) => draftLine(buildIndex(await data.listItems(), await data.listAliases()), phrase);
+      const save = (n, lines) => data.createBill({
+        save_key: `bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb0${n}`, customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10", lines,
+      });
+      const line = (item, heard, picked) => ({ item_id: item.id, name: item.name, qty: 100, unit: "pc", unit_price: 6, heard, picked });
+      expect(await data.listAliases()).toEqual([]);
+      expect((await next("sau rubber Doms paanch wala")).status).toBe("ask");
+
+      // Only a person's pick counts, not what the app matched by itself or a one-off item.
+      await save(1, [line(recit, "sau rubber Doms paanch wala"), { ...line(recit, "sau rubber Doms paanch wala", true), item_id: null }]);
       expect(await data.listAliases()).toEqual([]);
 
-      await admin`create table item_aliases (
-        id serial primary key,
-        alias text not null,
-        item_id int not null references items(id) on delete cascade
-      )`;
-      try {
-        await admin`insert into item_aliases (alias, item_id) values ('neela pen', ${oldItem.id})`;
-        expect(await data.listAliases()).toEqual([{ alias: "neela pen", item_id: oldItem.id }]);
-      } finally {
-        await admin`drop table item_aliases`;
+      const bill = await save(2, [line(recit, "sau rubber Doms paanch wala", true), line(recit, "do sau rubber doms paanch wala", true)]);
+      expect(await data.listAliases()).toEqual([{ alias: "ruber doms 5/-", item_id: recit.id }]);
+      expect((await admin`select invoice_id from item_aliases`)[0].invoice_id).toBe(bill.id);
+      for (const phrase of ["sau rubber Doms paanch wala", "सौ रबर डोम्स पांच वाला"]) {
+        expect(await next(phrase)).toMatchObject({ status: "sure", item_id: recit.id });
       }
+
+      await save(3, [line(recit, "sau rubber Doms paanch wala", true), line(cubo, "सौ रबर डोम्स पांच वाला", true)]);
+      const { status, choices } = await next("sau rubber Doms paanch wala");
+      expect(status).toBe("ask");
+      // The latest pick is offered first.
+      expect(choices.map((c) => c.id)).toEqual([cubo.id, recit.id]);
+    });
+
+    test("a pick is remembered when the app only asked because two items have different rates", async () => {
+      const zed = (await data.addItem({ name: "Zebrano Marker", category: "Markers", unit: "pc", sell_price: 20 })).item;
+      const jumbo = (await data.addItem({ name: "Zebrano Marker Jumbo", category: "Markers", unit: "pc", sell_price: 45 })).item;
+      const heard = "10 zebrano marker";
+      const next = async () => draftLine(buildIndex(await data.listItems(), await data.listAliases()), heard);
+      expect(await next()).toMatchObject({ status: "ask", choices: [{ id: zed.id }, { id: jumbo.id }] });
+      await data.createBill({
+        save_key: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb91", customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10",
+        lines: [{ item_id: jumbo.id, name: jumbo.name, qty: 10, unit: "pc", unit_price: 45, heard, picked: true }],
+      });
+      expect(await next()).toMatchObject({ status: "sure", item_id: jumbo.id });
+    });
+
+    test("a pick is not remembered for words that carry another item's number", async () => {
+      const picture = (await data.addItem({ name: "NATRAJ PICTURE PENCIL", category: "Pencils", unit: "pc", sell_price: 1.77 })).item;
+      const coded = (await data.addItem({ name: "Natraj Pencil 621", category: "Pencils", unit: "pc", sell_price: 2.76 })).item;
+      const before = await data.listAliases();
+      const line = (item, heard) => ({ item_id: item.id, name: item.name, qty: 10, unit: "pc", unit_price: 2, heard, picked: true });
+      const save = (n, lines) => data.createBill({
+        save_key: `bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb1${n}`, customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10", lines,
+      });
+      await save(1, [line(picture, "10 natraj 621 pencil"), line(picture, "सौ नटराज 621 पेंसिल")]);
+      expect(await data.listAliases()).toEqual(before);
+      await save(2, [line(coded, "10 natraj 621 pencil"), line(picture, "10 natraj 777 pencil")]);
+      // 777 is in no name, so it says nothing about this one either.
+      expect((await data.listAliases()).slice(before.length).map(({ item_id }) => item_id)).toEqual([coded.id]);
+    });
+
+    test("words too general to mean one item are not remembered", async () => {
+      const before = await data.listAliases();
+      const line = (heard) => ({ item_id: oldItem.id, name: "PEN", qty: 1, unit: "pc", unit_price: 6, heard, picked: true });
+      await data.createBill({
+        save_key: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb09", customer_id: oldCustomer.id, invoice_no: null, invoice_date: "2026-03-10",
+        lines: ["10 Doms pencil", "das Fevicol", "5 A4 rim", "100 5 wala", null].map(line),
+      });
+      expect(await data.listAliases()).toEqual(before);
     });
   });
 }

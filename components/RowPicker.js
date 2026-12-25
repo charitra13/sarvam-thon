@@ -36,8 +36,10 @@ export default function RowPicker({
   categories,
   index,
   autoFocusSearch,
+  onTyped,
   onPickItem,
   onUseOnce,
+  whileAdding,
   onCreateItem,
   onCancel,
 }) {
@@ -50,14 +52,28 @@ export default function RowPicker({
   const [itemRate, setItemRate] = useState(row.unit_price != null ? String(row.unit_price) : "");
   const [itemError, setItemError] = useState("");
   const [itemSaving, setItemSaving] = useState(false);
-  const [onceName, setOnceName] = useState(row.name || row.heard || "");
+  const [itemTyped, setItemTyped] = useState(false);
+  const [startName] = useState(row.name || row.heard || "");
+  const [onceName, setOnceName] = useState(startName);
   const searchRef = useRef(null);
+  const isOpenRef = useRef(false);
   const listRef = useActiveInView(activeIdx, query);
   const id = useId();
 
   useEffect(() => {
     if (autoFocusSearch) searchRef.current?.focus();
   }, [autoFocusSearch]);
+
+  useEffect(() => {
+    isOpenRef.current = true;
+    return () => {
+      isOpenRef.current = false;
+      onTyped(row.key, false);
+    };
+  }, []);
+
+  const typed = Boolean(query.trim()) || onceName !== startName || (showAddForm && itemTyped);
+  useEffect(() => onTyped(row.key, typed), [typed]);
 
   const matches = useMemo(() => {
     const q = normText(query);
@@ -94,13 +110,14 @@ export default function RowPicker({
 
     setItemSaving(true);
     try {
-      const result = await addItemAction(null, fd);
+      const result = await whileAdding(addItemAction(null, fd));
       if (result?.error) {
         setItemError(result.error);
         return;
       }
       if (result?.ok && result.item) {
-        onCreateItem(row.key, result.item);
+        // Closed by now means another item was picked, or the line is gone.
+        onCreateItem(isOpenRef.current ? row.key : null, result.item);
       } else {
         setItemError("Could not add the item.");
       }
@@ -165,7 +182,7 @@ export default function RowPicker({
                   aria-selected={i === activeIdx}
                   tabIndex={-1}
                   className={cn(
-                    "flex min-h-9 w-full cursor-pointer flex-wrap items-baseline justify-between gap-x-3 px-3 py-2 text-left -outline-offset-2 hover:bg-accent max-md:min-h-10",
+                    "flex min-h-9 w-full cursor-pointer flex-wrap items-baseline justify-between gap-x-3 px-3 py-2 text-left -outline-offset-2 hover:bg-accent max-md:min-h-11 pointer-coarse:min-h-11",
                     i === activeIdx && "bg-accent outline-2 outline-ring",
                   )}
                   onClick={() => onPickItem(row.key, item)}
@@ -197,7 +214,7 @@ export default function RowPicker({
         </div>
 
         {showAddForm && (
-          <form onSubmit={handleAddItemSubmit} className="flex flex-col gap-3 rounded-lg border p-3">
+          <form onSubmit={handleAddItemSubmit} onChange={() => setItemTyped(true)} className="flex flex-col gap-3 rounded-lg border p-3">
             <p className="font-medium">Add as a new item</p>
             <div className="grid gap-3 @xl/bill:grid-cols-2">
               {newItemField("name", "Item name", (props) => (

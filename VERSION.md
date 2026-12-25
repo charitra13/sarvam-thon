@@ -1,8 +1,29 @@
 # Version history
 
+## 2.1.0
+
+- Add bill entry by voice. Tap the mic to speak a whole bill or hold it for one item, in Hindi or English.
+  The customer, items, answers, corrections and "bill poora" can all be spoken. Uncertain items and
+  customers are asked about, and only a person can save.
+- Add a final bill step, for spoken and typed bills. It goes through everything still open, then shows the
+  total. "Done" replaces saving straight from the line box.
+- Add extra charges, up to 10 a bill, and automatic rounding to the nearest rupee, with exactly 50 paise
+  dropped. Both are listed on the saved and printed bill. Bills saved before this are unchanged.
+- Remember the item picked for a name, so the next bill fills it in without a question.
+- Keep words that were not clear, and recordings that could not be sent, on the page until someone deals
+  with them.
+- Keep the line box and buttons above a phone's keyboard, and make the bill's controls easier to tap.
+- Read "rate ₹40", and "bala" after a number as "wala".
+- Stop taking an item's own number for the quantity, as in "8628 Sketch Book", or a size, as in "200 page
+  copy". Read "2 rupaye 05 paise" as 2.05, and empty a saved rate when the unit is changed.
+- Previews use `PREVIEW_DATABASE_URL` and stop if it is missing, so they can no longer change live bills.
+
 ## 2.0.1
 
 - Match a typed line to its items about 6 times faster, with the same results.
+- Speed up bill lists, ⌘K search, opening New bill, and saving a bill: count matching bills once, build
+  the item index once in the browser, stop reloading the item list on save, stop prefetching every list row,
+  and skip the login check for static files.
 
 ## 2.0.0
 
