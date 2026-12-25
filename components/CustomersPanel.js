@@ -170,7 +170,7 @@ export default function CustomersPanel({ initialCustomers }) {
                 {visible.map((customer) => (
                   <TableRow key={customer.id}>
                     <TableCell className="pl-5">
-                      <Link className="font-medium wrap-anywhere underline-offset-4 hover:underline max-md:-my-2.5 max-md:inline-block max-md:py-2.5" href={`/customers/${customer.id}`}>{customer.name}</Link>
+                      <Link className="font-medium wrap-anywhere underline-offset-4 hover:underline max-md:-my-2.5 max-md:inline-block max-md:py-2.5" href={`/customers/${customer.id}`} prefetch={false}>{customer.name}</Link>
                       {customer.address && <div className="text-muted-foreground md:hidden">{customer.address}</div>}
                     </TableCell>
                     <TableCell className="whitespace-nowrap tabular-nums max-md:pr-5">{customer.phone || <span className="text-muted-foreground">—</span>}</TableCell>
