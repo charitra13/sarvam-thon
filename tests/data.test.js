@@ -297,7 +297,7 @@ if (!testUrl) {
       expect((await data.searchBills({ q: "₹ 1,250.50" })).bills.map((b) => b.id)).toEqual([b1]);
       expect((await data.searchBills({ from: "2026-04-01", to: "2026-04-01" })).bills.map((b) => b.id)).toEqual([b1]);
       expect((await data.searchBills({ from: "2026-02-30", to: "bad", customer_id: "oops", page: 999 })).page).toBe(1);
-      expect((await data.searchBills({ q: "no-such-match-xyz" }))).toEqual({ bills: [], count: 0, page: 1, pages: 1 });
+      expect((await data.searchBills({ q: "no-such-match-xyz" }))).toEqual({ bills: [], counts: { bills: 0, cancelled: 0 }, count: 0, page: 1, pages: 1 });
     });
 
     test("the bill with exactly that number comes first, however many others contain it", async () => {
