@@ -13,6 +13,8 @@ if (!testUrl) {
 
   process.env.DATABASE_URL = testUrl;
   const admin = postgres(testUrl, { ssl: !testUrl.includes("sslmode=disable"), max: 1 });
+  // Test files run at the same time and share this database, so each waits here until the other has closed its connection.
+  await admin`select pg_advisory_lock(1)`;
 
   // Reset to the exact pre-rewrite schema from commit 7ae2247 before importing lib/data.js.
   await admin`drop schema public cascade`;
